@@ -10,6 +10,9 @@ export interface GraphCommit {
   parents: readonly string[];
   /** Prefer this commit's first-parent edge when paths join. */
   main?: boolean;
+  /** A file history edge can skip hidden first parents or have no continuation. */
+  firstParent?: string | null;
+  working?: boolean;
 }
 
 /** A lane reserves a path to a parent that has not been rendered yet. */
@@ -28,6 +31,9 @@ export interface GraphState {
   paletteId?: GraphPaletteId;
   paletteSize?: number;
   paletteKey?: string;
+  dockedHead?: string;
+  /** The next commit reserved for the leftmost lane, even before HEAD appears. */
+  dockTarget?: string;
   /** Color allocations from least to most recent, bounded by palette size. */
   colorHistory?: readonly number[];
 }
@@ -74,6 +80,7 @@ export function layoutGraph<T extends GraphCommit>(
   previousState?: GraphState,
   paletteId: GraphPaletteId = previousState?.paletteId ?? 'vivid',
   colors?: GraphPaletteColors,
+  dockedHead?: string,
 ): GraphLayout {
   const paletteSize = colors?.light.length ?? getGraphPalette(paletteId).light.length;
   const paletteKey = colors ? `${colors.light.join(',')}|${colors.dark.join(',')}` : paletteId;
@@ -81,7 +88,8 @@ export function layoutGraph<T extends GraphCommit>(
     previousState &&
     (!previousState.paletteId || previousState.paletteId === paletteId) &&
     (!previousState.paletteSize || previousState.paletteSize === paletteSize) &&
-    (!previousState.paletteKey || previousState.paletteKey === paletteKey)
+    (!previousState.paletteKey || previousState.paletteKey === paletteKey) &&
+    previousState.dockedHead === dockedHead
       ? previousState
       : undefined;
   const lanes: (GraphLane | null)[] = prior
@@ -89,6 +97,8 @@ export function layoutGraph<T extends GraphCommit>(
         lane ? { ...lane, color: lane.color % paletteSize, pathId: lane.pathId ?? lane.oid } : null,
       )
     : [];
+  let dockTarget = prior ? prior.dockTarget : dockedHead;
+  if (dockTarget && !lanes.length) lanes.push(null);
   let nextColor = (prior?.nextColor ?? 0) % paletteSize;
   let laneCount = lanes.length;
   const rows: GraphLayoutRow[] = [];
@@ -162,16 +172,22 @@ export function layoutGraph<T extends GraphCommit>(
 
   for (const commit of commits) {
     const top = lanes.slice();
+    const firstRegularLane = dockTarget ? 1 : 0;
+    const docked =
+      !!dockTarget &&
+      (commit.oid === dockTarget || (commit.working === true && commit.parents[0] === dockTarget));
     const targetLanes = new Map<string, number>();
     lanes.forEach((lane, index) => {
-      if (lane) targetLanes.set(lane.oid, index);
+      if (lane && index >= firstRegularLane) targetLanes.set(lane.oid, index);
     });
     const expectedLane = targetLanes.get(commit.oid) ?? -1;
-    const hasIncoming = expectedLane !== -1;
-    let nodeLane = expectedLane;
+    const hasIncoming = expectedLane !== -1 || (docked && !!top[0]);
+    let nodeLane = docked ? 0 : expectedLane;
     if (nodeLane === -1) {
-      nodeLane = lanes.indexOf(null);
+      nodeLane = lanes.indexOf(null, firstRegularLane);
       if (nodeLane === -1) nodeLane = lanes.length;
+    }
+    if (!lanes[nodeLane]) {
       lanes[nodeLane] = {
         oid: commit.oid,
         source: commit.oid,
@@ -182,21 +198,29 @@ export function layoutGraph<T extends GraphCommit>(
     const nodeColor = lanes[nodeLane]!.color;
     const nodePathId = lanes[nodeLane]!.pathId ?? commit.oid;
     lanes[nodeLane] = null;
+    if (expectedLane !== -1) lanes[expectedLane] = null;
     targetLanes.delete(commit.oid);
     const freeSlots: number[] = [];
     lanes.forEach((lane, index) => {
-      if (!lane) freeSlots.push(index);
+      if (!lane && index >= firstRegularLane) freeSlots.push(index);
     });
     let nextFreeSlot = 0;
     const parents = [...new Set(commit.parents)];
     const parentSegments: GraphSegment[] = [];
+    if (docked) {
+      const firstParent = commit.firstParent === undefined ? parents[0] : commit.firstParent;
+      dockTarget = firstParent && parents.includes(firstParent) ? firstParent : undefined;
+    }
 
     for (let parentIndex = 0; parentIndex < parents.length; parentIndex++) {
       const parent = parents[parentIndex];
-      let parentLane = targetLanes.get(parent) ?? -1;
+      const keepLeft = docked && parent === dockTarget;
+      const continues = docked ? keepLeft : parentIndex === 0;
+      // Side edges to a docked ancestor approach on the right until its row.
+      let parentLane = keepLeft ? -1 : (targetLanes.get(parent) ?? -1);
       if (parentLane === -1) {
         // The first-parent path stays in the node's lane when possible.
-        if (parentIndex === 0) {
+        if (continues) {
           parentLane = nodeLane;
         } else {
           while (nextFreeSlot < freeSlots.length && lanes[freeSlots[nextFreeSlot]]) nextFreeSlot++;
@@ -205,14 +229,13 @@ export function layoutGraph<T extends GraphCommit>(
         lanes[parentLane] = {
           oid: parent,
           source: commit.oid,
-          color:
-            parentIndex === 0
-              ? nodeColor
-              : allocateColor(parentLane, { lane: nodeLane, color: nodeColor }),
-          pathId: parentIndex === 0 ? nodePathId : parent,
+          color: continues
+            ? nodeColor
+            : allocateColor(parentLane, { lane: nodeLane, color: nodeColor }),
+          pathId: continues ? nodePathId : parent,
         };
-        targetLanes.set(parent, parentLane);
-      } else if (parentIndex === 0 && commit.main) {
+        if (!keepLeft) targetLanes.set(parent, parentLane);
+      } else if (continues && commit.main) {
         // Once the mainline joins a previously reserved side path, its edge
         // owns the shared continuation. Keep the top snapshot unchanged.
         lanes[parentLane] = { ...lanes[parentLane]!, source: commit.oid };
@@ -225,17 +248,17 @@ export function layoutGraph<T extends GraphCommit>(
         to: 'bottom',
         // A first-parent connector retains its source lineage until it joins
         // an already reserved path. Other parents use the destination lineage.
-        color: parentIndex === 0 ? nodeColor : lanes[parentLane]!.color,
+        color: continues ? nodeColor : lanes[parentLane]!.color,
         kind: 'parent',
         target: parent,
-        pathId: parentIndex === 0 ? nodePathId : lanes[parentLane]!.pathId,
+        pathId: continues ? nodePathId : lanes[parentLane]!.pathId,
       });
     }
 
-    const compacted: GraphLane[] = [];
+    const compacted: (GraphLane | null)[] = [];
     const compactedLane = new Map<number, number>();
     lanes.forEach((lane, index) => {
-      if (!lane) return;
+      if (!lane && !(dockTarget && index === 0)) return;
       compactedLane.set(index, compacted.length);
       compacted.push(lane);
     });
@@ -243,7 +266,7 @@ export function layoutGraph<T extends GraphCommit>(
     for (let lane = 0; lane < top.length; lane++) {
       const pending = top[lane];
       if (!pending) continue;
-      const incoming = lane === nodeLane;
+      const incoming = lane === nodeLane || lane === expectedLane;
       segments.push({
         source: pending.source,
         fromLane: lane,
@@ -282,7 +305,15 @@ export function layoutGraph<T extends GraphCommit>(
 
   return {
     rows,
-    endState: { lanes, nextColor, paletteId, paletteSize, paletteKey, colorHistory },
+    endState: {
+      lanes,
+      nextColor,
+      paletteId,
+      paletteSize,
+      paletteKey,
+      colorHistory,
+      ...(dockedHead ? { dockedHead, dockTarget } : {}),
+    },
     laneCount,
   };
 }

@@ -330,6 +330,8 @@ Scroll near the bottom of the loaded history to fetch more automatically; no loa
 
 Commits follow Git's topological order, with children above their parents. An ordinary Merge continues along the receiving branch’s first-parent path, while topic commits occupy a side lane that joins their common ancestor. Commits from both paths remain visible, with each shared ancestor shown once. The default branch’s first-parent path is thicker; side paths retain their color until the junction, and hovering highlights the corresponding lineage. Lanes keep a readable spacing; wide parallel histories scroll horizontally within History.
 
+To find the checked-out branch more easily, enable **Dock current branch on the left** under **Settings → Commit Graph → Display**. The preview updates as you toggle the setting.
+
 **Caution:** Working Tree is a virtual node, not a historical Commit. In ordinary history it may appear independently after HEAD is filtered out; file history shows it only for uncommitted changes to the target file and is not counted as an actual history entry.
 
 <a id="section-04-02"></a>

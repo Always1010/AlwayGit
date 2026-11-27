@@ -6039,6 +6039,14 @@ export const catalog = {
     "en": "Use alternating row backgrounds",
     "zh-CN": "使用交替行底色"
   },
+  "settings.dockCurrentBranch": {
+    "en": "Dock current branch on the left",
+    "zh-CN": "当前分支左侧停靠"
+  },
+  "settings.graphCommonAncestor": {
+    "en": "Common ancestor",
+    "zh-CN": "共同祖先"
+  },
   "settings.showRowSeparators": {
     "en": "Show row separators",
     "zh-CN": "显示行分隔线"
@@ -9840,6 +9848,8 @@ export interface MessageParameters {
   "settings.textWrapColumn": {  };
   "settings.textWrapHelp": {  };
   "settings.alternateRows": {  };
+  "settings.dockCurrentBranch": {  };
+  "settings.graphCommonAncestor": {  };
   "settings.showRowSeparators": {  };
   "settings.lineHeight": {  };
   "settings.diffLineHeight": {  };

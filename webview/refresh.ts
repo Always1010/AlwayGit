@@ -41,7 +41,12 @@ export function mergeChanges(
   return { paths: [...new Set([...a.paths, ...b.paths])], index: !!(a.index || b.index) };
 }
 
-export function historyKey(snapshot: Snapshot, refs: string[], file?: FileHistoryFilter): string {
+export function historyKey(
+  snapshot: Snapshot,
+  refs: string[],
+  file?: FileHistoryFilter,
+  headFirst = false,
+): string {
   // HEAD supplies the Working Tree node; all remote tips determine pushed markers.
   const index = indexRefs(snapshot.refs);
   return JSON.stringify([
@@ -51,6 +56,7 @@ export function historyKey(snapshot: Snapshot, refs: string[], file?: FileHistor
     refs.map((name) => [name, name === 'HEAD' ? snapshot.head : index.byName.get(name)?.oid]),
     index.remote.map((ref) => [ref.fullName, ref.oid]).sort(),
     fileHistoryKey(file),
+    headFirst,
   ]);
 }
 

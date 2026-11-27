@@ -77,6 +77,79 @@ describe('Git history graph', () => {
     expect(graph.endState.lanes).toEqual([]);
   });
 
+  it('docks the checked-out path in a cross merge and joins side edges at their own ancestor', () => {
+    const commits = [
+      { ...commit('working', 'A2'), working: true },
+      commit('A2', 'M1'),
+      commit('B2', 'M2'),
+      commit('M2', 'B1', 'A1'),
+      commit('M1', 'A1', 'B1'),
+      commit('B1', 'base'),
+      commit('A1', 'base'),
+      commit('base'),
+    ];
+    const ordinary = layoutGraph(commits);
+    const docked = layoutGraph(commits, undefined, undefined, undefined, 'A2');
+    expect(ordinary.rows.map((row) => row.lane)).toEqual([0, 0, 1, 1, 0, 0, 1, 0]);
+    expect(docked.rows.map((row) => row.oid)).toEqual(ordinary.rows.map((row) => row.oid));
+    expect(docked.rows.map((row) => row.lane)).toEqual([0, 0, 1, 1, 0, 1, 0, 0]);
+    for (const row of docked.rows.slice(4, 6)) {
+      expect(row.segments).toContainEqual(
+        expect.objectContaining({ source: 'M2', target: 'A1', kind: 'through', toLane: 2 }),
+      );
+    }
+    expect(docked.rows[6].segments).toContainEqual(
+      expect.objectContaining({
+        source: 'M2',
+        target: 'A1',
+        kind: 'incoming',
+        fromLane: 2,
+        toLane: 0,
+      }),
+    );
+    expect(docked.endState.lanes).toEqual([]);
+    for (let boundary = 0; boundary <= commits.length; boundary++) {
+      const start = layoutGraph(commits.slice(0, boundary), undefined, undefined, undefined, 'A2');
+      const end = layoutGraph(commits.slice(boundary), start.endState, undefined, undefined, 'A2');
+      expect([...start.rows, ...end.rows]).toEqual(docked.rows);
+      expect(end.endState).toEqual(docked.endState);
+    }
+  });
+
+  it('keeps an empty dock across unrelated history and releases it after the checked-out root', () => {
+    const unrelated = Array.from({ length: 7 }, (_, index) => commit(`other-${index}`));
+    const page = layoutGraph(unrelated, undefined, undefined, undefined, 'detached');
+    expect(page.rows.map((row) => row.lane)).toEqual(unrelated.map(() => 1));
+    expect(page.endState).toMatchObject({ lanes: [null], dockTarget: 'detached' });
+    const end = layoutGraph(
+      [commit('detached'), commit('older-unrelated')],
+      page.endState,
+      undefined,
+      undefined,
+      'detached',
+    );
+    expect(end.rows.map((row) => row.lane)).toEqual([0, 0]);
+    expect(end.endState.lanes).toEqual([]);
+  });
+
+  it('docks the projected first parent in a file graph and stops when that chain ends', () => {
+    const commits = [
+      { ...commit('head', 'side', 'earlier'), firstParent: 'earlier' },
+      { ...commit('earlier', 'root'), firstParent: null },
+      commit('side', 'root'),
+      commit('root'),
+    ];
+    const graph = layoutGraph(commits, undefined, undefined, undefined, 'head');
+    expect(graph.rows[0].segments.map(({ target, toLane }) => [target, toLane])).toEqual([
+      ['side', 1],
+      ['earlier', 0],
+    ]);
+    expect(graph.rows[1].lane).toBe(0);
+    const prefix = layoutGraph(commits.slice(0, 2), undefined, undefined, undefined, 'head');
+    expect(prefix.endState.dockTarget).toBeUndefined();
+    expect(prefix.endState.lanes.map((lane) => lane?.oid)).toEqual(['side', 'root']);
+  });
+
   it('draws all octopus parents and handles unrelated roots while paths pass through', () => {
     const graph = layoutGraph([
       commit('octopus', 'a', 'b', 'c', 'd'),

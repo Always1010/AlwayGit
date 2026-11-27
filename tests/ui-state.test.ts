@@ -903,6 +903,13 @@ describe('repository UI consistency', () => {
     );
   });
   it('returns from pending navigation to the successful view and cancels the stale read', async () => {
+    const original = bridge.rpc.getMockImplementation()!;
+    bridge.rpc.mockImplementation(async (method, ...args) => {
+      const result = await original(method, ...args);
+      return method === 'history'
+        ? { ...(result as HistoryPage), head: commit, headInScope: true }
+        : result;
+    });
     await store.getState().selectRepository('a');
     store.getState().setHistoryScroll(640);
     const pending = deferred<HistoryPage>(),
@@ -922,7 +929,8 @@ describe('repository UI consistency', () => {
       historyScrollTop: 640,
       historyRestoreTop: 640,
       commits: [commit],
-      displayedHistory: { refs: ['HEAD'], search: '' },
+      historyHead: commit,
+      displayedHistory: { refs: ['HEAD'], search: '', headInScope: true },
     });
     pending.resolve({
       commits: [{ ...commit, oid: 'stale' }],
@@ -1746,6 +1754,7 @@ describe('repository UI consistency', () => {
         diffRowSeparators: true,
         historyRowSeparators: true,
         historyAlternateRows: true,
+        historyDockCurrentBranch: true,
         fileSpacing: 5,
         filePathDisplay: 'inline',
         currentBranchColor: '#00ff99',
@@ -1758,6 +1767,7 @@ describe('repository UI consistency', () => {
     expect(store.getState().singleKeyShortcuts).toBe(false);
     expect(store.getState().appearance.palette).toBe('extended');
     expect(store.getState().appearance.diffRowSeparators).toBe(true);
+    expect(store.getState().appearance.historyDockCurrentBranch).toBe(true);
     expect(store.getState().appearance.filePathDisplay).toBe('inline');
     expect(store.getState().appearance).toMatchObject({
       currentBranchColor: '#00FF99',
@@ -1841,6 +1851,7 @@ describe('repository UI consistency', () => {
         diffRowSeparators: true,
         historyRowSeparators: true,
         historyAlternateRows: true,
+        historyDockCurrentBranch: true,
         fileSpacing: 6,
         filePathDisplay: 'name-only',
         pullBadgeColor: '#008F5D',
@@ -1865,6 +1876,7 @@ describe('repository UI consistency', () => {
       diffRowSeparators: true,
       historyRowSeparators: true,
       historyAlternateRows: true,
+      historyDockCurrentBranch: true,
       fileSpacing: 6,
       filePathDisplay: 'name-only',
       pullBadgeColor: '#008F5D',
@@ -1915,6 +1927,7 @@ describe('repository UI consistency', () => {
       textWrapColumn: 100,
       historyRowSeparators: false,
       historyAlternateRows: false,
+      historyDockCurrentBranch: false,
       fileSpacing: 1,
       filePathDisplay: 'stacked',
       currentBranchColor: '#2463C5',
@@ -2357,6 +2370,36 @@ describe('repository UI consistency', () => {
     await store.getState().loadHistory(true);
     const calls = bridge.rpc.mock.calls.filter(([method]) => method === 'history');
     expect(calls.at(-1)?.[2]).toMatchObject({ offset: 1, tips: ['fixed-tip'] });
+  });
+  it('restarts history for a docking preference change and discards a canceled order', async () => {
+    await store.getState().selectRepository('a');
+    const oldPage = deferred<HistoryPage>();
+    const read = bridge.rpc.getMockImplementation()!;
+    bridge.rpc.mockImplementation((method, repo, payload, options) =>
+      method === 'history' && payload.headFirst && !payload.offset
+        ? oldPage.promise
+        : read(method, repo, payload, options),
+    );
+    const calls = () => bridge.rpc.mock.calls.filter(([method]) => method === 'history');
+    store.getState().beginSettings();
+    store.getState().previewSettings({ appearance: { historyDockCurrentBranch: true } });
+    expect(calls().at(-1)?.[2]).toMatchObject({ offset: 0, headFirst: true });
+    const pending = calls().at(-1)?.[3].signal as AbortSignal;
+    await store.getState().finishSettings(false);
+    expect(pending.aborted).toBe(true);
+    expect(calls().at(-1)?.[2]).toMatchObject({ offset: 0 });
+    expect(calls().at(-1)?.[2].headFirst).toBeUndefined();
+    oldPage.resolve({ commits: [], nextOffset: 0, tips: ['stale'], hasMore: false });
+    await vi.waitFor(() => expect(store.getState().historyLoading).toBe(false));
+    expect(store.getState().tips).toEqual(['fixed-tip']);
+    expect(store.getState().displayedHistory?.headFirst).toBeUndefined();
+
+    bridge.rpc.mockImplementation(read);
+    store.getState().beginSettings();
+    store.getState().previewSettings({ appearance: { historyDockCurrentBranch: true } });
+    await vi.waitFor(() => expect(store.getState().historyLoading).toBe(false));
+    await store.getState().loadHistory(true);
+    expect(calls().at(-1)?.[2]).toMatchObject({ offset: 1, tips: ['fixed-tip'], headFirst: true });
   });
   it('passes selected refs in a stable order without prioritizing either branch or expanding scope', async () => {
     const names = ['zeta', 'main', 'topic', 'alpha'];

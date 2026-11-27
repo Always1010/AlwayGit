@@ -252,7 +252,13 @@ export interface Commit {
   timestamp: number;
   subject: string;
   pushed?: boolean;
-  fileHistory?: { paths: string[]; parent?: string; graphParents: string[] };
+  fileHistory?: {
+    paths: string[];
+    parent?: string;
+    graphParents: string[];
+    /** Nearest visible commit along the real first-parent chain. */
+    graphFirstParent?: string | null;
+  };
 }
 /** The revision pins the file identity; anchorPath handles an uncommitted rename. */
 export interface FileHistoryFilter {
@@ -267,6 +273,7 @@ export interface HistoryQuery {
   ref?: string;
   search?: string;
   head?: string;
+  headFirst?: boolean;
   file?: FileHistoryFilter;
   filters?: import('./history-search').HistorySearchFilters;
 }
@@ -276,6 +283,8 @@ export interface HistoryPage {
   hasMore: boolean;
   tips: string[];
   head?: Commit;
+  /** Whether HEAD belongs to the full result, including pages yet to load. */
+  headInScope?: boolean;
   filePaths?: string[];
 }
 export interface CommitFile {

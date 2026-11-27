@@ -1900,14 +1900,18 @@ describe('Workbench entry presentation', () => {
     await workbench.handle({
       id: 'apply',
       method: 'saveInterfaceSettings',
-      payload: { appearance: { theme: 'forest' } },
+      payload: { appearance: { historyDockCurrentBranch: true } },
     });
     for (const panel of [one, two])
       expect(panel.panel.webview.postMessage).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'interfaceSettingsChanged',
           settings: expect.objectContaining({
-            appearance: expect.objectContaining({ theme: 'forest', codeFont: 15 }),
+            appearance: expect.objectContaining({
+              theme: 'paper',
+              codeFont: 15,
+              historyDockCurrentBranch: true,
+            }),
           }),
         }),
       );
@@ -1915,7 +1919,7 @@ describe('Workbench entry presentation', () => {
     await workbench.handle({ id: 'old', method: 'saveSession', payload: legacy });
     expect(
       (await workbench.handle({ id: 'reload', method: 'interfaceSettings' })) as unknown,
-    ).toMatchObject({ appearance: { theme: 'forest' } });
+    ).toMatchObject({ appearance: { theme: 'paper', historyDockCurrentBranch: true } });
     expect(update).toHaveBeenCalledTimes(writes);
   });
   it('opens and reveals the panel during slow startup while catalog reads share the completed discovery', async () => {

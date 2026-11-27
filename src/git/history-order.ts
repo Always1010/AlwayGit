@@ -3,6 +3,19 @@ interface HistoryNode {
   parents: readonly string[];
 }
 
+/** Move an unblocked HEAD ahead of otherwise unchanged topological rows. */
+export function preferHistoryHead<T extends { oid: string }>(
+  commits: T[],
+  head: string,
+  parents: (commit: T) => readonly string[],
+): T[] {
+  const index = commits.findIndex((commit) => commit.oid === head);
+  if (index <= 0 || commits.some((commit) => parents(commit).includes(head))) return commits;
+  const reordered = [...commits];
+  reordered.unshift(reordered.splice(index, 1)[0]);
+  return reordered;
+}
+
 /**
  * Prefer each tip's first-parent path without ever emitting a parent before
  * another visible child. Rank the complete scope before slicing any pages.

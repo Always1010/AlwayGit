@@ -46,6 +46,7 @@ it('uses native Git order across pages, checkout, filters and file history', asy
   const first = await service.history(repo, query);
   expect(first.commits.map((commit) => commit.oid)).toEqual(expected.slice(0, 2));
   expect(first.commits.map((commit) => commit.subject)).toEqual(['main-4', 'main-3']);
+  expect(first).toMatchObject({ headInScope: true, head: { oid: topic } });
   // Move a selected ref and checkout another branch after the first page.
   await git(root, 'checkout', 'main');
   const later = await commitFile(root, 'later.txt', 'later');
@@ -100,6 +101,7 @@ it('uses native Git order across pages, checkout, filters and file history', asy
     head: later,
     file: { path: 'target.txt', revision: later },
   });
+  expect(switchedFile.headInScope).toBe(false);
   expect(switchedFile.commits.map((commit) => commit.oid)).toEqual(
     switched.commits.map((commit) => commit.oid),
   );
@@ -119,4 +121,37 @@ it('uses native Git order across pages, checkout, filters and file history', asy
     expected[1],
     base,
   ]);
+
+  const headFirst = { ...query, tips: first.tips, headFirst: true };
+  const docked = await service.history(repo, headFirst);
+  const dockedNext = await service.history(repo, {
+    ...headFirst,
+    offset: docked.nextOffset,
+    limit: 100,
+  });
+  const expectedDocked = [topic, ...expected.filter((oid) => oid !== topic)];
+  expect(docked.commits.map((commit) => commit.oid)).toEqual(expectedDocked.slice(0, 2));
+  expect([...docked.commits, ...dockedNext.commits].map((commit) => commit.oid)).toEqual(
+    expectedDocked,
+  );
+  const dockedFile = await service.history(repo, {
+    ...headFirst,
+    limit: 100,
+    file: { path: 'target.txt', revision: topic },
+  });
+  expect(dockedFile.commits.map((commit) => commit.oid)).toEqual(expectedDocked);
+  const offScope = await service.history(repo, { ...headFirst, tips: [main] });
+  expect(offScope.headInScope).toBe(false);
+  expect(offScope.commits.map((commit) => commit.oid)).toEqual(expected.slice(0, 2));
+
+  const bound = { tips: [merge, main], head: topic };
+  const afterMerge = await service.history(repo, { ...bound, headFirst: true, limit: 1 });
+  expect(afterMerge).toMatchObject({ headInScope: true, commits: [{ oid: merge }] });
+  expect((await service.history(repo, { ...bound, headFirst: true })).commits).toEqual(
+    (await service.history(repo, bound)).commits,
+  );
+  const mergedFile = { ...bound, file: { path: 'target.txt', revision: topic } };
+  const mergedFileDocked = await service.history(repo, { ...mergedFile, headFirst: true });
+  expect(mergedFileDocked.commits[0]?.oid).toBe(merge);
+  expect(mergedFileDocked.commits).toEqual((await service.history(repo, mergedFile)).commits);
 });

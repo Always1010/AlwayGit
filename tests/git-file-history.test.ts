@@ -57,20 +57,22 @@ it('pages literal file history across hidden commits and keeps real parents and 
       oid: last,
       parents: [unrelated],
       pushed: false,
-      fileHistory: { paths: [name], graphParents: [first] },
+      fileHistory: { paths: [name], graphParents: [first], graphFirstParent: first },
     },
   ]);
   const older = await service.history(repo, { ...query, tips: page.tips, offset: page.nextOffset });
   expect(older).toMatchObject({ nextOffset: 2, hasMore: false });
   expect(older.commits).toMatchObject([
-    { oid: first, pushed: true, fileHistory: { graphParents: [] } },
+    { oid: first, pushed: true, fileHistory: { graphParents: [], graphFirstParent: null } },
   ]);
   expect(page.head?.oid).toBe(last);
+  expect(older.headInScope).toBe(true);
   expect(
     (await service.history(repo, { ...query, tips: [unrelated], head: unrelated })).head,
   ).toBeUndefined();
   const search = await service.history(repo, { ...query, search: 'FIRST FILE' });
   expect(search.commits.map((commit) => commit.oid)).toEqual([first]);
+  expect(search.headInScope).toBe(false);
   await git(root, 'update-ref', 'refs/remotes/origin/main', last);
   expect((await service.history(repo, query)).commits[0].pushed).toBe(true);
   expect((await service.history(repo, { ...query, tips: [] })).commits).toEqual([]);
@@ -109,7 +111,12 @@ it('follows each merge parent independently through a rename and preserves the c
   expect(page.commits[0]).toMatchObject({
     oid: merge,
     parents: [main, topic],
-    fileHistory: { graphParents: [main, topic], paths: ['new.txt'], parent: main },
+    fileHistory: {
+      graphParents: [main, topic],
+      graphFirstParent: main,
+      paths: ['new.txt'],
+      parent: main,
+    },
   });
   for (const [oid, name] of [
     [main, 'old.txt'],

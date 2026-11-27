@@ -29,6 +29,8 @@ const sameGraphPrefix = (prior: readonly GraphCommit[], next: readonly GraphComm
     return (
       candidate?.oid === commit.oid &&
       candidate.main === commit.main &&
+      candidate.firstParent === commit.firstParent &&
+      candidate.working === commit.working &&
       candidate.parents.length === commit.parents.length &&
       candidate.parents.every((parent, parentIndex) => parent === commit.parents[parentIndex])
     );
@@ -82,7 +84,12 @@ function HistoryPanel({
     pendingSelection = useRef<string | undefined>(undefined),
     pendingRowFocus = useRef<string | undefined>(undefined),
     cached = useRef<
-      | { commits: GraphCommit[]; paletteKey: string; graph: ReturnType<typeof layoutGraph> }
+      | {
+          commits: GraphCommit[];
+          paletteKey: string;
+          dockedHead?: string;
+          graph: ReturnType<typeof layoutGraph>;
+        }
       | undefined
     >(undefined);
   const [filtersOpen, setFiltersOpen] = useState(hasHistorySearch(state.historyFilters));
@@ -179,9 +186,20 @@ function HistoryPanel({
     !!state.snapshot?.head &&
     !!state.checkedRefs &&
     (!!state.search || hasHistorySearch(state.historyFilters) || !!fileHistory || !currentScope);
+  const headOid = state.historyHead?.oid;
+  const headInScope = displayedHistory?.headInScope;
+  const docked = displayedHistory?.headFirst === true;
+  const dockedHead =
+    docked && headOid && (headInScope ?? state.commits.some((commit) => commit.oid === headOid))
+      ? headOid
+      : undefined;
   const items = useMemo(
-    () => buildHistoryItems(state.commits, state.historyHead, working),
-    [state.commits, state.historyHead, working],
+    () =>
+      buildHistoryItems(state.commits, state.historyHead, working, {
+        headInScope: !searching && headInScope,
+        docked,
+      }),
+    [state.commits, state.historyHead, working, searching, headInScope, docked],
   );
   const mainOids = useMemo(() => {
     const result = new Set<string>(),
@@ -214,6 +232,8 @@ function HistoryPanel({
         oid: item.oid,
         parents: item.parents,
         main: mainParents.has(item.oid),
+        working: item.kind === 'working',
+        firstParent: item.kind === 'commit' ? item.commit.fileHistory?.graphFirstParent : undefined,
       })),
     [items, mainParents],
   );
@@ -228,6 +248,7 @@ function HistoryPanel({
     if (
       prior &&
       prior.paletteKey === paletteKey &&
+      prior.dockedHead === dockedHead &&
       graphCommits.length > prior.commits.length &&
       sameGraphPrefix(prior.commits, graphCommits)
     ) {
@@ -236,6 +257,7 @@ function HistoryPanel({
         prior.graph.endState,
         state.appearance.palette,
         state.appearance.colors,
+        dockedHead,
       );
       result = {
         rows: [...prior.graph.rows, ...tail.rows],
@@ -248,10 +270,11 @@ function HistoryPanel({
         undefined,
         state.appearance.palette,
         state.appearance.colors,
+        dockedHead,
       );
-    cached.current = { commits: graphCommits, paletteKey, graph: result };
+    cached.current = { commits: graphCommits, paletteKey, dockedHead, graph: result };
     return result;
-  }, [graphCommits, paletteKey, searching]);
+  }, [graphCommits, paletteKey, dockedHead, searching]);
   const rowHeight = effectiveRowHeight(state.layout),
     width = graph ? Math.max(state.layout.graph, graph.laneCount * GRAPH_LANE_WIDTH + 8) : 0;
   const previousRowHeight = useRef(rowHeight);
@@ -274,7 +297,7 @@ function HistoryPanel({
   }, [rowHeight, state.layout.font]);
   useEffect(
     () => setHoveredPath(undefined),
-    [state.repoId, paletteKey, state.search, fileHistoryKey(fileHistory)],
+    [state.repoId, paletteKey, dockedHead, state.search, fileHistoryKey(fileHistory)],
   );
   useEffect(() => {
     const last = rows.at(-1);
@@ -298,7 +321,7 @@ function HistoryPanel({
   const refsKey = (displayedHistory?.refs ?? state.checkedRefs ?? []).join('\0');
   useEffect(() => {
     viewport.current?.scrollTo({ top: 0, left: 0 });
-  }, [state.repoId, refsKey, state.search, fileHistoryKey(displayedFile)]);
+  }, [state.repoId, refsKey, state.search, fileHistoryKey(displayedFile), docked]);
   useEffect(() => {
     pendingSelection.current = state.tab === 'changes' ? WORKING_TREE_OID : state.selectedOid;
   }, [state.selectedOid, state.locateToken, state.repoId, state.tab]);

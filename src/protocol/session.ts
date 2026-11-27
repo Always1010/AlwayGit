@@ -45,6 +45,7 @@ export const sessionSchema = z
         diffRowSeparators: z.boolean().optional(),
         historyRowSeparators: z.boolean().optional(),
         historyAlternateRows: z.boolean().optional(),
+        historyDockCurrentBranch: z.boolean().optional(),
         fileSpacing: z.number().int().min(0).max(8).optional(),
         filePathDisplay: z.enum(['stacked', 'inline', 'name-only']).optional(),
         pullBadgeColor: graphColor.optional(),

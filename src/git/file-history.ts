@@ -290,14 +290,18 @@ export async function fileHistoryIndex(
   }
   // Collapse hidden commits to their nearest visible ancestors. Real parents
   // remain in Commit.parents; these edges are exclusively for the filtered graph.
-  const nearest = new Map<string, string[]>(),
+  const nearest = new Map<string, { visible: string[]; first?: string }>(),
     result: FileHistoryEntry[] = [];
   for (let index = ordered.length - 1; index >= 0; index--) {
     if (index % 4096 === 0) await checkpoint();
     const node = ordered[index],
-      parents = [...new Set(node.parents.flatMap((parent) => nearest.get(parent) ?? []))],
+      parents = [...new Set(node.parents.flatMap((parent) => nearest.get(parent)?.visible ?? []))],
+      first = nearest.get(node.parents[0])?.first,
       entry = related.get(node.oid);
-    nearest.set(node.oid, entry ? [node.oid] : parents);
+    nearest.set(
+      node.oid,
+      entry ? { visible: [node.oid], first: node.oid } : { visible: parents, first },
+    );
     if (entry)
       result.push({
         oid: node.oid,
@@ -306,6 +310,7 @@ export async function fileHistoryIndex(
           paths: [...entry.paths],
           ...(entry.parent ? { parent: entry.parent } : {}),
           graphParents: parents,
+          graphFirstParent: first ?? null,
         },
       });
   }

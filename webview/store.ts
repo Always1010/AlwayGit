@@ -120,6 +120,7 @@ interface HistoryView {
   filePaths?: string[];
   commits: Commit[];
   head?: Commit;
+  headInScope?: boolean;
   tips: string[];
   nextOffset: number;
   hasMore: boolean;
@@ -132,6 +133,14 @@ interface HistoryView {
   key: string;
 }
 const historyViews = new Map<string, HistoryView[]>();
+function historyHeadFirst(
+  appearance: Appearance,
+  search: string,
+  filters?: HistorySearchFilters,
+): boolean {
+  return appearance.historyDockCurrentBranch && !search && !hasHistorySearch(filters);
+}
+
 function rememberHistory(): void {
   const state = useWorkbench.getState(),
     displayed = state.displayedHistory;
@@ -158,6 +167,7 @@ function rememberHistory(): void {
     filePaths: state.historyFilePaths,
     commits: cacheable ? state.commits : [],
     head: state.historyHead,
+    headInScope: displayed.headInScope,
     tips: state.tips,
     nextOffset: state.nextOffset,
     hasMore: state.hasMore,
@@ -169,7 +179,7 @@ function rememberHistory(): void {
     scrollTop: state.historyScrollTop,
     key: cacheable
       ? (state.displayedHistoryKey ??
-        historyKey(state.snapshot, displayed.refs, displayed.fileHistory))
+        historyKey(state.snapshot, displayed.refs, displayed.fileHistory, displayed.headFirst))
       : '',
   });
   while (
@@ -212,6 +222,8 @@ interface WorkbenchState {
     search: string;
     historyFilters?: HistorySearchFilters;
     fileHistory?: FileHistoryFilter;
+    headInScope?: boolean;
+    headFirst?: boolean;
   };
   displayedHistoryKey?: string;
   historyError?: string;
@@ -689,7 +701,8 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
     historyController?.abort();
     ++historyEpoch;
     ++detailEpoch;
-    const valid = view.key === historyKey(state.snapshot, view.refs, view.fileHistory);
+    const headFirst = historyHeadFirst(state.appearance, view.search, view.historyFilters);
+    const valid = view.key === historyKey(state.snapshot, view.refs, view.fileHistory, headFirst);
     set({
       historyBackDepth: stack!.length,
       checkedRefs: view.refs.filter(
@@ -711,6 +724,8 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
             search: view.search,
             historyFilters: view.historyFilters,
             fileHistory: view.fileHistory,
+            headInScope: view.headInScope,
+            ...(headFirst ? { headFirst } : {}),
           }
         : undefined,
       displayedHistoryKey: valid ? view.key : undefined,
@@ -1337,14 +1352,17 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
     }
   },
   async loadHistory(append = false) {
-    const { repoId, search, historyFilters, nextOffset, historyLoading, checkedRefs, fileHistory } =
-      get();
+    const state = get(),
+      { repoId, search, historyFilters, nextOffset, historyLoading, checkedRefs, fileHistory } =
+        state;
     if (!repoId || (append && historyLoading)) return;
-    const displayed = get().displayedHistory;
+    const displayed = state.displayedHistory;
+    const headFirst = historyHeadFirst(state.appearance, search, historyFilters);
     if (
       append &&
-      (get().historyError ||
+      (state.historyError ||
         !displayed ||
+        !!displayed.headFirst !== headFirst ||
         displayed.search !== search ||
         historySearchKey(displayed.historyFilters) !== historySearchKey(historyFilters) ||
         fileHistoryKey(displayed.fileHistory) !== fileHistoryKey(fileHistory) ||
@@ -1355,19 +1373,20 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
     const epoch = ++historyEpoch,
       repoEpoch = repositoryEpoch;
     set({ historyLoading: true, historyError: undefined });
-    const sourceKey = get().snapshot
-      ? historyKey(get().snapshot!, checkedRefs ?? [], fileHistory)
+    const sourceKey = state.snapshot
+      ? historyKey(state.snapshot, checkedRefs ?? [], fileHistory, headFirst)
       : undefined;
     historyController?.abort();
     const controller = (historyController = new AbortController());
     try {
       const query: HistoryQuery = {
         offset: append ? nextOffset : 0,
-        tips: append ? get().tips : [...(checkedRefs ?? [])].sort(),
+        tips: append ? state.tips : [...(checkedRefs ?? [])].sort(),
         ...(search ? { search } : {}),
         ...(hasHistorySearch(historyFilters) ? { filters: historyFilters } : {}),
         ...(fileHistory ? { file: fileHistory } : {}),
-        ...(get().snapshot?.head ? { head: get().snapshot!.head } : {}),
+        ...(state.snapshot?.head ? { head: state.snapshot.head } : {}),
+        ...(headFirst ? { headFirst } : {}),
       };
       const page = await rpc<HistoryPage>('history', repoId, query, { signal: controller.signal });
       if (epoch !== historyEpoch || repoEpoch !== repositoryEpoch) return;
@@ -1382,7 +1401,14 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
         tips: page.tips,
         nextOffset: page.nextOffset,
         hasMore: page.hasMore,
-        displayedHistory: { refs: [...(checkedRefs ?? [])], search, historyFilters, fileHistory },
+        displayedHistory: {
+          refs: [...(checkedRefs ?? [])],
+          search,
+          historyFilters,
+          fileHistory,
+          headInScope: page.headInScope,
+          ...(headFirst ? { headFirst } : {}),
+        },
         displayedHistoryKey: sourceKey,
       });
       const stashSelected =
@@ -2548,6 +2574,15 @@ useWorkbench.subscribe((state) => {
         ),
       ),
   );
+});
+useWorkbench.subscribe((state, previous) => {
+  if (
+    state.repoId &&
+    state.snapshot &&
+    historyHeadFirst(state.appearance, state.search, state.historyFilters) !==
+      historyHeadFirst(previous.appearance, state.search, state.historyFilters)
+  )
+    void state.loadHistory();
 });
 let changedTimer: ReturnType<typeof setTimeout>;
 let pendingChange: { repoId: string; changes?: RepositoryChanges; snapshot?: Snapshot } | undefined;

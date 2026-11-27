@@ -6,7 +6,8 @@ import {
   type InterfacePreferencesUpdate,
 } from '../src/protocol/interface-settings';
 import { groupRepositories } from '../src/protocol/repositories';
-import { orderHistory } from '../src/git/history-order';
+import { orderHistory, preferHistoryHead } from '../src/git/history-order';
+import { hasHistorySearch } from '../src/protocol/history-search';
 import { branchNameConflict, branchNameConflictMessage } from '../src/protocol/ref-name';
 import { reconcileRepositoryOrder } from '../src/protocol/repository-order';
 import type {
@@ -932,7 +933,7 @@ export function createDemoRequest(
         pending.push(...(byId.get(id)?.parents ?? []));
       }
       const filePaths = ['webview/App.tsx', 'webview/styles.css', 'src/git/service.ts'];
-      const result = demoHistoryOrder(
+      let result = demoHistoryOrder(
         commits.filter((commit) => seen.has(commit.oid)),
         tips,
       )
@@ -948,21 +949,29 @@ export function createDemoRequest(
                 fileHistory: {
                   paths: [query.file.path],
                   graphParents: commit.parents,
+                  graphFirstParent: commit.parents[0] ?? null,
                   parent: commit.parents[0],
                 },
               }
             : commit,
         );
       const offset = query.offset ?? 0,
-        limit = query.limit ?? 100;
+        limit = query.limit ?? 100,
+        headOid = query.head ? resolve(query.head) : demoSnapshot.head;
+      if (query.headFirst && headOid && !query.search && !hasHistorySearch(query.filters))
+        result = preferHistoryHead(result, headOid, (commit) => commit.parents);
       const visible = result.slice(offset, offset + limit),
-        head = commits.find((commit) => commit.oid === demoSnapshot.head);
+        scopedHead = result.find((commit) => commit.oid === headOid),
+        head =
+          scopedHead ?? (query.file ? undefined : commits.find((commit) => commit.oid === headOid));
       return {
         commits: visible,
         nextOffset: offset + Math.min(limit, result.length - offset),
         hasMore: offset + limit < result.length,
         tips,
-        ...(query.file ? { filePaths: [query.file.path] } : head ? { head } : {}),
+        ...(query.file ? { filePaths: [query.file.path] } : {}),
+        ...(head ? { head } : {}),
+        headInScope: !!scopedHead,
       } satisfies HistoryPage;
     }
     if (method === 'prepareInteractiveRebase') {
