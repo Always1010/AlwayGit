@@ -89,7 +89,6 @@ import { lfsActionSchema, type LfsHistoricalRequest, type LfsTrackRequest } from
 import type { ReflogQuery } from '../protocol/reflog';
 import type { RevisionTreeRequest, RevisionTreeSearchRequest } from '../protocol/tree';
 import { fileHistoryIndex, type FileHistoryIndex } from './file-history';
-import { orderHistory } from './history-order';
 import { redactSecrets, SecretRedactor } from '../application/logging';
 import { BlobCache } from './blob-cache';
 import { OperationGuards, readOperationFile } from './operation-guards';
@@ -1482,14 +1481,12 @@ export class GitService implements GitServiceContract {
         hasMore: offset + visible.length < matching.length,
       };
     }
-    // Pin the complete priority order before pagination. Sorting one loaded page
-    // cannot know which shared ancestors must wait for children on later pages.
+    // Freeze Git's order for the complete scope before filtering and paging.
     const orderKey = JSON.stringify([
       'history-order',
       repo.id,
       repo.commonDir,
       tips,
-      currentHead ?? '',
       query.search ?? '',
       historySearchKey(normalizedFilters),
       await shallowState(),
@@ -1501,7 +1498,7 @@ export class GitService implements GitServiceContract {
         ? (
             await this.run(
               repo,
-              ['rev-list', '--topo-order', '--parents', '--stdin', '--'],
+              ['rev-list', '--topo-order', '--stdin', '--'],
               false,
               undefined,
               {
@@ -1513,13 +1510,7 @@ export class GitService implements GitServiceContract {
             .toString('utf8')
             .trim()
         : '';
-      const nodes = topology
-        ? topology.split('\n').map((line) => {
-            const [oid, ...parents] = line.trim().split(' ');
-            return { oid, parents };
-          })
-        : [];
-      const ordered = orderHistory(nodes, [...(currentHead ? [currentHead] : []), ...tips]);
+      const ordered = topology ? topology.split(/\r?\n/) : [];
       if (query.search && !matchingIds) {
         const matches = tips.length
           ? (
@@ -1537,9 +1528,7 @@ export class GitService implements GitServiceContract {
         matchingIds = matches ? matches.split(/\r?\n/) : [];
       }
       const matches = matchingIds ? new Set(matchingIds) : undefined;
-      matchingIds = ordered
-        .filter((node) => !matches || matches.has(node.oid))
-        .map((node) => node.oid);
+      matchingIds = matches ? ordered.filter((oid) => matches.has(oid)) : ordered;
       pendingHistoryMatches.push({ key: orderKey, ids: matchingIds });
     }
     const selected = matchingIds.slice(offset, offset + limit + 1),

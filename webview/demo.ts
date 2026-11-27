@@ -40,6 +40,15 @@ import {
   saveWorkbenchLocationsSchema,
 } from '../src/protocol/workbench-host';
 
+function demoHistoryOrder(commits: Commit[], tips: string[]): Commit[] {
+  const byOid = new Map(commits.map((commit) => [commit.oid, commit]));
+  // The browser demo follows the same reading convention using its sample DAG.
+  return orderHistory(
+    commits.map(({ oid, parents }) => ({ oid, parents: [...parents].reverse() })),
+    [...tips].sort((a, b) => (byOid.get(b)?.timestamp ?? 0) - (byOid.get(a)?.timestamp ?? 0)),
+  ).map(({ oid }) => byOid.get(oid)!);
+}
+
 /** Construct sample state only when the explicit Demo transport is used. */
 export function createDemoRequest(
   emit: (event: HostMessage) => void,
@@ -296,7 +305,7 @@ export function createDemoRequest(
       commits[index].pushed = index !== 0 && index !== 16 && index !== 17;
     });
     // Align timestamps with the topological display order, including merge parents.
-    orderHistory(commits, [commits[0].oid, commits[17].oid]).forEach((commit, index) => {
+    demoHistoryOrder(commits, [commits[0].oid, commits[17].oid]).forEach((commit, index) => {
       commit.timestamp = 1793331000 - index * 7200;
     });
     const refs = (demoSnapshot.refs = demoSnapshot.refs.filter(
@@ -923,13 +932,12 @@ export function createDemoRequest(
         pending.push(...(byId.get(id)?.parents ?? []));
       }
       const filePaths = ['webview/App.tsx', 'webview/styles.css', 'src/git/service.ts'];
-      const result = orderHistory(
+      const result = demoHistoryOrder(
         commits.filter((commit) => seen.has(commit.oid)),
-        [...(query.head ? [resolve(query.head)] : []), ...tips],
+        tips,
       )
         .filter(
           (c) =>
-            seen.has(c.oid) &&
             (!query.file || filePaths.includes(query.file.anchorPath ?? query.file.path)) &&
             (!query.search || c.subject.toLowerCase().includes(query.search.toLowerCase())),
         )

@@ -2358,7 +2358,7 @@ describe('repository UI consistency', () => {
     const calls = bridge.rpc.mock.calls.filter(([method]) => method === 'history');
     expect(calls.at(-1)?.[2]).toMatchObject({ offset: 1, tips: ['fixed-tip'] });
   });
-  it('orders selected refs by current branch, default branch and name without expanding the scope', async () => {
+  it('passes selected refs in a stable order without prioritizing either branch or expanding scope', async () => {
     const names = ['zeta', 'main', 'topic', 'alpha'];
     store.setState({
       repoId: a.id,
@@ -2377,7 +2377,7 @@ describe('repository UI consistency', () => {
     });
     await store.getState().loadHistory();
     expect(bridge.rpc.mock.calls.find(([method]) => method === 'history')?.[2]).toMatchObject({
-      tips: ['refs/heads/topic', 'refs/heads/main', 'refs/heads/alpha', 'refs/heads/zeta'],
+      tips: ['refs/heads/alpha', 'refs/heads/main', 'refs/heads/topic', 'refs/heads/zeta'],
     });
     bridge.rpc.mockClear();
     store.setState({ checkedRefs: ['refs/heads/zeta', 'refs/heads/alpha'] });

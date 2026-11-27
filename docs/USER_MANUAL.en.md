@@ -328,7 +328,7 @@ Ref checkboxes control which history you see; branch names and row selections co
 
 Scroll near the bottom of the loaded history to fetch more automatically; no load button is needed. Search results and File History also load subsequent records automatically.
 
-Commits appear newest first. An ordinary Merge continues along the receiving branch’s first-parent path, while topic commits occupy a side lane that joins their common ancestor. Commits from both paths remain visible, with each shared ancestor shown once. The default branch’s first-parent path is thicker; side paths retain their color until the junction, and hovering highlights the corresponding lineage. Lanes keep a readable spacing; wide parallel histories scroll horizontally within History.
+Commits follow Git's topological order, with children above their parents. An ordinary Merge continues along the receiving branch’s first-parent path, while topic commits occupy a side lane that joins their common ancestor. Commits from both paths remain visible, with each shared ancestor shown once. The default branch’s first-parent path is thicker; side paths retain their color until the junction, and hovering highlights the corresponding lineage. Lanes keep a readable spacing; wide parallel histories scroll horizontally within History.
 
 **Caution:** Working Tree is a virtual node, not a historical Commit. In ordinary history it may appear independently after HEAD is filtered out; file history shows it only for uncommitted changes to the target file and is not counted as an actual history entry.
 

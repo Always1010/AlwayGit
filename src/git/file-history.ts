@@ -2,7 +2,6 @@ import { setImmediate } from 'node:timers/promises';
 import type { Commit } from '../protocol/types';
 import { message } from '../i18n';
 import { GitError } from './error';
-import { orderHistory } from './history-order';
 
 type Run = (args: string[], input?: Buffer) => Promise<Buffer>;
 interface Node {
@@ -56,16 +55,24 @@ export async function fileHistoryIndex(
   const tree = (await run(['ls-tree', '-z', revision, '--', path])).toString('utf8');
   if (tree.startsWith('040000 '))
     throw new GitError(message('service.fileHistoryRequiresFile'), 'INVALID_PATH');
-  const starts = [...new Set([...tips, revision, ...(head ? [head] : [])])];
-  const raw = (await run(['rev-list', '--topo-order', '--parents', '--stdin', '--'], ids(starts)))
-    .toString('utf8')
-    .trim();
-  const nodes: Node[] = raw
-    ? raw.split('\n').map((line) => {
-        const [oid, ...parents] = line.split(' ');
-        return { oid, parents, children: [] };
-      })
-    : [];
+  const readTopology = async (roots: string[]): Promise<Node[]> => {
+    const raw = (await run(['rev-list', '--topo-order', '--parents', '--stdin', '--'], ids(roots)))
+      .toString('utf8')
+      .trim();
+    return raw
+      ? raw.split(/\r?\n/).map((line) => {
+          const [oid, ...parents] = line.split(' ');
+          return { oid, parents, children: [] };
+        })
+      : [];
+  };
+  const ordered = await readTopology(tips);
+  const scope = new Set(ordered.map((node) => node.oid));
+  // An off-scope revision or HEAD can help trace names, but the displayed order
+  // is Git's walk of the selected refs alone.
+  const extra = [revision, ...(head ? [head] : [])].filter((oid) => !scope.has(oid));
+  const starts = [...new Set([...tips, ...extra])];
+  const nodes = extra.length ? await readTopology(starts) : ordered;
   const graph = new Map(nodes.map((node) => [node.oid, node]));
   if (nodes.length > 1_000_000)
     throw new GitError(message('service.fileHistoryTooLarge'), 'FILE_HISTORY_LIMIT');
@@ -82,9 +89,7 @@ export async function fileHistoryIndex(
     }
     return seen;
   };
-  const scope = ancestors(tips),
-    anchorAncestors = ancestors([revision]);
-  const ordered = orderHistory(nodes, [...(head && scope.has(head) ? [head] : []), ...tips]);
+  const anchorAncestors = ancestors([revision]);
   const edges = new Map<string, Edge>(),
     scanned = new Set<string>(),
     aliases = new Set([path]);
