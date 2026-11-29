@@ -78,7 +78,7 @@ export const defaultAppearance: Appearance = {
   diffRowSeparators: false,
   historyRowSeparators: false,
   historyAlternateRows: false,
-  historyDockCurrentBranch: false,
+  historyDockCurrentBranch: true,
   fileSpacing: 1,
   filePathDisplay: 'stacked',
   pullBadgeColor: defaultPullBadgeColor,
@@ -132,7 +132,8 @@ export function normalizeAppearance(value: Partial<Appearance> = {}): Appearance
       : 100,
     historyRowSeparators: value.historyRowSeparators === true,
     historyAlternateRows: value.historyAlternateRows === true,
-    historyDockCurrentBranch: value.historyDockCurrentBranch === true,
+    historyDockCurrentBranch:
+      value.historyDockCurrentBranch ?? defaultAppearance.historyDockCurrentBranch,
     fileSpacing: Number.isFinite(value.fileSpacing)
       ? Math.round(Math.max(0, Math.min(8, value.fileSpacing!)))
       : 1,

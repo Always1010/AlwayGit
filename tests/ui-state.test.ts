@@ -993,7 +993,11 @@ describe('repository UI consistency', () => {
       hasMore: false,
     });
     await vi.waitFor(() => expect(store.getState().historyLoading).toBe(false));
-    expect(store.getState().displayedHistory).toEqual({ refs: ['refs/tags/v1'], search: '' });
+    expect(store.getState().displayedHistory).toEqual({
+      refs: ['refs/tags/v1'],
+      search: '',
+      headFirst: true,
+    });
     bridge.rpc.mockImplementation((method, ...args) =>
       method === 'history' ? Promise.reject(new Error('offline')) : fallback(method, ...args),
     );
@@ -1754,7 +1758,7 @@ describe('repository UI consistency', () => {
         diffRowSeparators: true,
         historyRowSeparators: true,
         historyAlternateRows: true,
-        historyDockCurrentBranch: true,
+        historyDockCurrentBranch: false,
         fileSpacing: 5,
         filePathDisplay: 'inline',
         currentBranchColor: '#00ff99',
@@ -1767,7 +1771,7 @@ describe('repository UI consistency', () => {
     expect(store.getState().singleKeyShortcuts).toBe(false);
     expect(store.getState().appearance.palette).toBe('extended');
     expect(store.getState().appearance.diffRowSeparators).toBe(true);
-    expect(store.getState().appearance.historyDockCurrentBranch).toBe(true);
+    expect(store.getState().appearance.historyDockCurrentBranch).toBe(false);
     expect(store.getState().appearance.filePathDisplay).toBe('inline');
     expect(store.getState().appearance).toMatchObject({
       currentBranchColor: '#00FF99',
@@ -1851,7 +1855,7 @@ describe('repository UI consistency', () => {
         diffRowSeparators: true,
         historyRowSeparators: true,
         historyAlternateRows: true,
-        historyDockCurrentBranch: true,
+        historyDockCurrentBranch: false,
         fileSpacing: 6,
         filePathDisplay: 'name-only',
         pullBadgeColor: '#008F5D',
@@ -1876,7 +1880,7 @@ describe('repository UI consistency', () => {
       diffRowSeparators: true,
       historyRowSeparators: true,
       historyAlternateRows: true,
-      historyDockCurrentBranch: true,
+      historyDockCurrentBranch: false,
       fileSpacing: 6,
       filePathDisplay: 'name-only',
       pullBadgeColor: '#008F5D',
@@ -1927,11 +1931,14 @@ describe('repository UI consistency', () => {
       textWrapColumn: 100,
       historyRowSeparators: false,
       historyAlternateRows: false,
-      historyDockCurrentBranch: false,
+      historyDockCurrentBranch: true,
       fileSpacing: 1,
       filePathDisplay: 'stacked',
       currentBranchColor: '#2463C5',
       currentRepositoryColor: '#2463C5',
+    });
+    expect(normalizeAppearance({ ...legacy, historyDockCurrentBranch: false })).toMatchObject({
+      historyDockCurrentBranch: false,
     });
     for (const codeRowHeight of [15, 37, 19.5]) {
       expect(sessionSchema.safeParse({ appearance: { ...legacy, codeRowHeight } }).success).toBe(
@@ -2373,31 +2380,27 @@ describe('repository UI consistency', () => {
   });
   it('restarts history for a docking preference change and discards a canceled order', async () => {
     await store.getState().selectRepository('a');
+    const calls = () => bridge.rpc.mock.calls.filter(([method]) => method === 'history');
+    expect(calls().at(-1)?.[2]).toMatchObject({ offset: 0, headFirst: true });
     const oldPage = deferred<HistoryPage>();
     const read = bridge.rpc.getMockImplementation()!;
     bridge.rpc.mockImplementation((method, repo, payload, options) =>
-      method === 'history' && payload.headFirst && !payload.offset
+      method === 'history' && !payload.headFirst && !payload.offset
         ? oldPage.promise
         : read(method, repo, payload, options),
     );
-    const calls = () => bridge.rpc.mock.calls.filter(([method]) => method === 'history');
     store.getState().beginSettings();
-    store.getState().previewSettings({ appearance: { historyDockCurrentBranch: true } });
-    expect(calls().at(-1)?.[2]).toMatchObject({ offset: 0, headFirst: true });
+    store.getState().previewSettings({ appearance: { historyDockCurrentBranch: false } });
+    expect(calls().at(-1)?.[2]).toMatchObject({ offset: 0 });
+    expect(calls().at(-1)?.[2].headFirst).toBeUndefined();
     const pending = calls().at(-1)?.[3].signal as AbortSignal;
     await store.getState().finishSettings(false);
     expect(pending.aborted).toBe(true);
-    expect(calls().at(-1)?.[2]).toMatchObject({ offset: 0 });
-    expect(calls().at(-1)?.[2].headFirst).toBeUndefined();
+    expect(calls().at(-1)?.[2]).toMatchObject({ offset: 0, headFirst: true });
     oldPage.resolve({ commits: [], nextOffset: 0, tips: ['stale'], hasMore: false });
     await vi.waitFor(() => expect(store.getState().historyLoading).toBe(false));
     expect(store.getState().tips).toEqual(['fixed-tip']);
-    expect(store.getState().displayedHistory?.headFirst).toBeUndefined();
-
-    bridge.rpc.mockImplementation(read);
-    store.getState().beginSettings();
-    store.getState().previewSettings({ appearance: { historyDockCurrentBranch: true } });
-    await vi.waitFor(() => expect(store.getState().historyLoading).toBe(false));
+    expect(store.getState().displayedHistory?.headFirst).toBe(true);
     await store.getState().loadHistory(true);
     expect(calls().at(-1)?.[2]).toMatchObject({ offset: 1, tips: ['fixed-tip'], headFirst: true });
   });
@@ -3835,6 +3838,8 @@ describe('advanced history search', () => {
 describe('file history navigation', () => {
   it('opens the right-clicked file, binds its revision and auto-selects its historical Diff', async () => {
     await store.getState().selectRepository('a');
+    store.getState().setSearch('prior search');
+    await store.getState().loadHistory();
     const fallback = bridge.rpc.getMockImplementation()!,
       parent = 'actual-parent';
     const matching = {
@@ -3865,10 +3870,6 @@ describe('file history navigation', () => {
           : fallback(method, repoId, payload),
     );
     store.getState().setHistoryScroll(420);
-    store.setState({
-      search: 'prior search',
-      displayedHistory: { refs: ['HEAD'], search: 'prior search' },
-    });
     const { menuFor } = await import('../webview/menus');
     const noop = vi.fn(),
       api = {
