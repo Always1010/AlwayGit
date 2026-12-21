@@ -2,7 +2,7 @@
   "manifest.stopOperation": "Stop Current Operation",
   "manifest.newTerminal": "New Embedded Terminal",
   "manifest.displayName": "AlwayGit",
-  "manifest.description": "A professional Git workbench inside Visual Studio Code.",
+  "manifest.description": "Explore Git history, compare branches, review text and image diffs, and stage changes across repositories and worktrees.",
   "manifest.capabilities.untrustedWorkspaces.description": "Git execution requires a trusted workspace.",
   "manifest.contributes.commands.item0.title": "Show Workbench",
   "manifest.contributes.commands.item0.category": "AlwayGit",

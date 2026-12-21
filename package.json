@@ -4,6 +4,14 @@
   "description": "%manifest.description%",
   "version": "1.9.0",
   "publisher": "alwaygit-dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Always1010/AlwayGit.git"
+  },
+  "homepage": "https://github.com/Always1010/AlwayGit#readme",
+  "bugs": {
+    "url": "https://github.com/Always1010/AlwayGit/issues"
+  },
   "private": true,
   "type": "module",
   "license": "UNLICENSED",
@@ -16,9 +24,12 @@
   ],
   "keywords": [
     "git",
-    "graph",
+    "git graph",
     "worktree",
-    "commit"
+    "commit history",
+    "diff",
+    "git lfs",
+    "rebase"
   ],
   "main": "./dist/extension.cjs",
   "extensionKind": [

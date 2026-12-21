@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-AlwayGit 是可在 VS Code 编辑器标签页、主侧边栏、第二侧边栏或面板中使用的 Git 图形化工作台。它把仓库与引用导航、提交图、提交详情、工作区状态和只读 Diff 放在同一界面中；文本文件可继续使用 VS Code 原生编辑器，图片和其他二进制文件仅在工作台中预览。
+AlwayGit 是 VS Code 中的多仓库 Git 工作台。你可以沿提交图追踪当前分支，并排比较两个版本，按补丁块暂存改动。无需切换分支，就能浏览任意提交的文件树，查看图片差异和 GIF 动画。工作台也支持同时管理多个工作树。
 
 ![AlwayGit 工作台：仓库与分支导航、提交历史、工作区状态及文件并排 Diff](docs/images/user-manual/figure-03.png)
 
@@ -18,18 +18,21 @@ AlwayGit 是可在 VS Code 编辑器标签页、主侧边栏、第二侧边栏�
 
 ## 安装与启动
 
-运行环境为 VS Code 1.106 或更新版本；基础功能要求 Git 2.40+，完整高级操作推荐 Git 2.46+，具体版本要求见[用户手册](docs/USER_MANUAL.zh-CN.md#section-01-01)。源码构建使用 Node.js 24 和 npm。
+需要 VS Code 1.106 或更新版本和 Git 2.40 或更新版本。[高级操作](docs/USER_MANUAL.zh-CN.md#section-01-01)推荐使用 Git 2.46+。
 
-```powershell
-npm ci
-npm run build
-```
+1. 打开受信任的工作区。从命令面板运行 **AlwayGit: 显示 Workbench**（英文界面为 **AlwayGit: Show Workbench**），或点击活动栏的 **AlwayGit → 打开工作台**。
+2. 在 **Repositories** 旁选择 **Add… → Add Repository**，添加本地 Git 仓库。双击仓库即可查看提交历史。
+3. 选择一条提交，再点击文件查看差异。要检查尚未提交的改动，请打开 **Working Tree**。
 
-在 VS Code 中打开项目，按 F5 启动 Extension Development Host，然后点击活动栏的 AlwayGit 图标，在侧栏点击 **打开工作台（Open Workbench）**：按设置打开或聚焦默认位置。侧栏的 **Open Workbench in New Window** 创建一个尚未选择仓库的独立窗口。AlwayGit 视图标题栏齿轮可多选标签页、主侧边栏、第二侧边栏和底部面板，并单独设置默认入口。四个位置可同时使用，状态独立；状态栏图标和 **AlwayGit: Show Workbench** 命令只打开或聚焦默认位置。两侧位置跟随 VS Code 的主侧边栏布局设置；点击应用后打开默认位置。仓库添加、分组、选择和移除都在 Workbench 内完成。
+点击 AlwayGit 视图标题栏的齿轮可设置工作台的默认打开位置。编辑器标签页、主侧边栏、第二侧边栏和面板各自保留独立状态。操作示例见[快速开始](docs/USER_MANUAL.zh-CN.md#quick-start)。
 
-安装包使用固定路径 `artifacts/alwaygit.vsix`。首次手动安装可在扩展视图菜单选择 **Install from VSIX…**；Windows、Linux 通用的安装菜单使用 `node scripts/install.mjs`，Linux 也可使用 `bash scripts/install.sh`。依赖准备、打包、安装校验与 Tag 触发的 GitHub Release 见 [验证与本地更新](docs/VALIDATION.md#打包与本地更新)。
+使用 [Remote SSH](docs/USER_MANUAL.zh-CN.md#remote-install) 时，请将扩展安装到远端。手动安装 VSIX 时，按运行 Git 的主机选择对应平台的包。发布目标为 `win32-x64`、`linux-x64` 和 `linux-arm64`。
 
-发布包按 `win32-x64`、`linux-x64`、`linux-arm64` 区分。通过 Remote SSH 连接远程电脑时，应根据远程电脑的操作系统与 CPU 架构选择安装包，并安装到远端扩展宿主；操作步骤见[远程安装](docs/USER_MANUAL.zh-CN.md#remote-install)。
+### 安装 VSIX 或从源码构建
+
+在扩展视图菜单中选择 **Install from VSIX…**，选取[发布包](https://github.com/Always1010/AlwayGit/releases)或本地的 `artifacts/alwaygit.vsix`。Windows 和 Linux 可运行 `node scripts/install.mjs` 打开安装菜单，Linux 也可运行 `bash scripts/install.sh`。
+
+源码构建使用 Node.js 24 和 npm。依次运行 `npm ci` 和 `npm run build`，然后在 VS Code 中按 F5 启动 Extension Development Host。打包、安装校验和 GitHub Release 流程见[验证与本地更新](docs/VALIDATION.md#打包与本地更新)。
 
 ## 主要功能
 

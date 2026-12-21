@@ -171,6 +171,7 @@ describe('Native extension packaging', () => {
           'package.nls.json',
           'package.nls.zh-cn.json',
           'media/alwaygit.svg',
+          'dist/THIRD_PARTY_NOTICES.txt',
           'dist/extension.cjs',
           'dist/terminal-host.cjs',
           'dist/askpass.cjs',
@@ -253,7 +254,7 @@ describe('Native extension packaging', () => {
         expect(withReadme).not.toContain('README.md');
         const processor = new ReadmeProcessor(manifest, {
           readmePath,
-          rewriteRelativeLinks: false,
+          githubBranch: 'main',
         });
         const readme = await processor.onFile({
           path: `extension/${readmePath}`,
@@ -261,7 +262,13 @@ describe('Native extension packaging', () => {
         });
         const text = readme.contents.toString();
         expect(readme.path).toBe('extension/readme.md');
-        expect(text).toContain('https://always1010.github.io/AlwayGit/repository-stats.en.svg');
+        expect(text).not.toMatch(/\.svg\b|repository-only|npm ci|artifacts\/alwaygit\.vsix/);
+        expect(text).toContain('AlwayGit: Show Workbench');
+        for (const figure of ['03', '51', '52']) {
+          expect(text).toContain(
+            `https://github.com/Always1010/AlwayGit/raw/main/docs/images/user-manual/figure-${figure}.png`,
+          );
+        }
         expect(text).toContain(
           '(https://github.com/Always1010/AlwayGit/blob/main/docs/USER_MANUAL.en.md#section-01-01)',
         );

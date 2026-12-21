@@ -3893,8 +3893,8 @@ export const catalog = {
     "zh-CN": "AlwayGit"
   },
   "manifest.description": {
-    "en": "A professional Git workbench inside Visual Studio Code.",
-    "zh-CN": "Visual Studio Code 中的专业 Git 工作台。"
+    "en": "Explore Git history, compare branches, review text and image diffs, and stage changes across repositories and worktrees.",
+    "zh-CN": "在多个 Git 仓库与工作树中浏览提交图、比较分支、查看文本和图片差异，按文件或补丁块暂存更改。"
   },
   "manifest.capabilities.untrustedWorkspaces.description": {
     "en": "Git execution requires a trusted workspace.",

@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-AlwayGit is a graphical Git workbench for VS Code editor tabs, the Primary Sidebar, Secondary Sidebar, and Panel. It brings repository and reference navigation, commit history, commit details, working-directory status, and read-only diffs into one interface. Text files can open in VS Code's native editor; images and other binary files are previewed inside the Workbench.
+AlwayGit brings multiple Git repositories and worktrees into one VS Code workbench. Follow the current branch through the commit graph, compare two revisions side by side, and stage individual hunks. Browse the file tree at any commit or preview image changes, including animated GIFs, without checking out another branch.
 
 ![AlwayGit Workbench showing repository and branch navigation, commit history, working-tree status, and a side-by-side file diff](docs/images/user-manual/figure-03.png)
 
@@ -18,18 +18,23 @@ See [Full Tree in the user manual](docs/USER_MANUAL.en.md#commit-tree) for the e
 
 ## Installation and launch
 
-Use VS Code 1.106 or later. Basic functionality requires Git 2.40+; Git 2.46+ is recommended for all advanced operations. See the [manual requirements](docs/USER_MANUAL.en.md#section-01-01) for operation-specific minimums. Building from source uses Node.js 24 and npm.
+Use VS Code 1.106 or later and Git 2.40 or later. We recommend Git 2.46+ for [advanced operations](docs/USER_MANUAL.en.md#section-01-01).
 
-```powershell
-npm ci
-npm run build
-```
+1. Open a trusted workspace. Run **AlwayGit: Show Workbench** from the Command Palette or select **AlwayGit → Open Workbench** in the Activity Bar.
+2. Next to **Repositories**, select **Add… → Add Repository** and choose a local Git repository. Double-click it to open its history.
+3. Select a commit, then a file to see its diff. To review uncommitted changes, open **Working Tree**.
 
-Open this project in VS Code and press F5 to launch the Extension Development Host. Click the AlwayGit Activity Bar icon, then **Open Workbench** in the launcher to open or focus the configured default location. **Open Workbench in New Window** creates an independent window without a repository selected. The AlwayGit view-title gear enables one or more of Editor Tab, Primary Sidebar, Secondary Sidebar, and Panel, and selects the default entry. All four locations can coexist with independent state. The status-bar icon and **AlwayGit: Show Workbench** command open or focus only the default. Sidebar directions follow VS Code's primary-sidebar placement. Applying location settings opens the default. Add, group, select, and remove repositories inside the Workbench.
+Use the gear in the AlwayGit view title to choose where the workbench opens. Editor tabs, the Primary Sidebar, Secondary Sidebar, and Panel each keep independent state. See the [quick start](docs/USER_MANUAL.en.md#quick-start) for a walkthrough.
 
-The fixed installation package is `artifacts/alwaygit.vsix`. For an initial manual installation, choose **Install from VSIX…** from the Extensions view menu. The shared Windows/Linux installation menu is `node scripts/install.mjs`; Linux also supports `bash scripts/install.sh`. Dependency preparation, packaging, installation verification, and Tag-triggered GitHub Releases are described in [Validation and Local Updates](docs/VALIDATION.en.md#packaging-and-local-update).
+For [Remote SSH](docs/USER_MANUAL.en.md#remote-install), install the extension on the remote host. When installing from a VSIX, match the package to the host running Git. Release targets are `win32-x64`, `linux-x64`, and `linux-arm64`.
 
-Release packages target `win32-x64`, `linux-x64`, and `linux-arm64`. With Remote SSH, choose the package matching the remote computer's operating system and CPU architecture and install it into the remote extension host. See [remote installation](docs/USER_MANUAL.en.md#remote-install).
+<!-- repository-only -->
+### Install from a VSIX or build from source
+
+Choose **Install from VSIX…** in the Extensions view and select a [release package](https://github.com/Always1010/AlwayGit/releases) or the local `artifacts/alwaygit.vsix`. For the installation menu, run `node scripts/install.mjs` on Windows or Linux, or `bash scripts/install.sh` on Linux.
+
+To build with Node.js 24 and npm, run `npm ci` and `npm run build`, then press F5 in VS Code to launch the Extension Development Host. See [Validation and Local Updates](docs/VALIDATION.en.md#packaging-and-local-update) for packaging, installation checks, and GitHub Releases.
+<!-- /repository-only -->
 
 ## Main features
 
@@ -48,6 +53,7 @@ Release packages target `win32-x64`, `linux-x64`, and `linux-arm64`. With Remote
 
 For complete interactions, configuration, and feature boundaries, see the [Workbench Specification](docs/WORKBENCH_SPEC.en.md).
 
+<!-- repository-only -->
 ## Documentation
 
 | Document | Purpose |
@@ -66,3 +72,4 @@ The project has not specified an open-source license and has not been published 
 The card identifies its release Tag and updates only after a stable Release succeeds. See [counting rules, Pages setup, and recovery](docs/VALIDATION.en.md#release-code-analysis).
 
 [![Release code analysis: language shares, file types and counts, and Vitest test cases](https://always1010.github.io/AlwayGit/repository-stats.en.svg)](https://always1010.github.io/AlwayGit/index.en.html)
+<!-- /repository-only -->

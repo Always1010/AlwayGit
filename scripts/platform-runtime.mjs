@@ -11,15 +11,9 @@ const targets = new Set([
   'darwin-arm64',
 ]);
 
-/** The release README links to repository docs while retaining the existing SVG card. */
+/** Keep development instructions and the GitHub Pages SVG out of the Marketplace listing. */
 export function releaseReadme(contents) {
-  return contents.replace(/(!?)\[([^\]]*)\]\(([^)\s]+)\)/g, (match, image, label, link) => {
-    if (/^[a-z][a-z\d+.-]*:/i.test(link) || link.startsWith('#')) return match;
-    const base = image
-      ? 'https://github.com/Always1010/AlwayGit/raw/main/'
-      : 'https://github.com/Always1010/AlwayGit/blob/main/';
-    return `${image}[${label}](${base}${path.posix.normalize(link)})`;
-  });
+  return contents.replace(/<!-- repository-only -->[\s\S]*?<!-- \/repository-only -->\s*/g, '');
 }
 
 export function nativeTarget(platform = process.platform, arch = process.arch) {
@@ -96,6 +90,7 @@ const releaseFiles = [
   'package.nls.json',
   'package.nls.zh-cn.json',
   'media/alwaygit.svg',
+  'dist/THIRD_PARTY_NOTICES.txt',
   'dist/extension.cjs',
   'dist/terminal-host.cjs',
   'dist/askpass.cjs',
