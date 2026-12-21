@@ -20,6 +20,8 @@ AlwayGit 是 VS Code 中的多仓库 Git 工作台。你可以沿提交图追踪
 
 需要 VS Code 1.106 或更新版本和 Git 2.40 或更新版本。[高级操作](docs/USER_MANUAL.zh-CN.md#section-01-01)推荐使用 Git 2.46+。
 
+在扩展视图中搜索 `@id:alwaygit-dev.alwaygit`，点击 **安装**。手动安装时，选择 **Install from VSIX…**，再选取对应平台的[发布包](https://github.com/Always1010/AlwayGit/releases)。
+
 1. 打开受信任的工作区。从命令面板运行 **AlwayGit: 显示 Workbench**（英文界面为 **AlwayGit: Show Workbench**），或点击活动栏的 **AlwayGit → 打开工作台**。
 2. 在 **Repositories** 旁选择 **Add… → Add Repository**，添加本地 Git 仓库。双击仓库即可查看提交历史。
 3. 选择一条提交，再点击文件查看差异。要检查尚未提交的改动，请打开 **Working Tree**。
@@ -30,7 +32,7 @@ AlwayGit 是 VS Code 中的多仓库 Git 工作台。你可以沿提交图追踪
 
 ### 安装 VSIX 或从源码构建
 
-在扩展视图菜单中选择 **Install from VSIX…**，选取[发布包](https://github.com/Always1010/AlwayGit/releases)或本地的 `artifacts/alwaygit.vsix`。Windows 和 Linux 可运行 `node scripts/install.mjs` 打开安装菜单，Linux 也可运行 `bash scripts/install.sh`。
+本地打包生成 `artifacts/alwaygit.vsix`。Windows 和 Linux 可运行 `node scripts/install.mjs` 打开安装菜单，Linux 也可运行 `bash scripts/install.sh`。
 
 源码构建使用 Node.js 24 和 npm。依次运行 `npm ci` 和 `npm run build`，然后在 VS Code 中按 F5 启动 Extension Development Host。打包、安装校验和 GitHub Release 流程见[验证与本地更新](docs/VALIDATION.md#打包与本地更新)。
 
@@ -62,7 +64,7 @@ AlwayGit 是 VS Code 中的多仓库 Git 工作台。你可以沿提交图追踪
 | [问题日志](docs/ISSUES.md) | 已确认问题的原因、处理与验证记录 |
 | [项目协作规则](AGENTS.md) | 提交、文档治理、测试和本机更新的执行规则 |
 
-本项目尚未指定开源许可证，也尚未发布到 Marketplace。
+本项目尚未指定开源许可证。
 
 ## 发布版本代码分析
 

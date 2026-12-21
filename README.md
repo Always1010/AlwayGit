@@ -20,6 +20,8 @@ See [Full Tree in the user manual](docs/USER_MANUAL.en.md#commit-tree) for the e
 
 Use VS Code 1.106 or later and Git 2.40 or later. We recommend Git 2.46+ for [advanced operations](docs/USER_MANUAL.en.md#section-01-01).
 
+In the Extensions view, search for `@id:alwaygit-dev.alwaygit` and select **Install**. For a manual installation, choose **Install from VSIX…** and select the [release package](https://github.com/Always1010/AlwayGit/releases) for your platform.
+
 1. Open a trusted workspace. Run **AlwayGit: Show Workbench** from the Command Palette or select **AlwayGit → Open Workbench** in the Activity Bar.
 2. Next to **Repositories**, select **Add… → Add Repository** and choose a local Git repository. Double-click it to open its history.
 3. Select a commit, then a file to see its diff. To review uncommitted changes, open **Working Tree**.
@@ -31,7 +33,7 @@ For [Remote SSH](docs/USER_MANUAL.en.md#remote-install), install the extension o
 <!-- repository-only -->
 ### Install from a VSIX or build from source
 
-Choose **Install from VSIX…** in the Extensions view and select a [release package](https://github.com/Always1010/AlwayGit/releases) or the local `artifacts/alwaygit.vsix`. For the installation menu, run `node scripts/install.mjs` on Windows or Linux, or `bash scripts/install.sh` on Linux.
+The local build produces `artifacts/alwaygit.vsix`. For the installation menu, run `node scripts/install.mjs` on Windows or Linux, or `bash scripts/install.sh` on Linux.
 
 To build with Node.js 24 and npm, run `npm ci` and `npm run build`, then press F5 in VS Code to launch the Extension Development Host. See [Validation and Local Updates](docs/VALIDATION.en.md#packaging-and-local-update) for packaging, installation checks, and GitHub Releases.
 <!-- /repository-only -->
@@ -65,7 +67,7 @@ For complete interactions, configuration, and feature boundaries, see the [Workb
 | [Issue Log (Chinese)](docs/ISSUES.md) | Causes, fixes, and validation records for confirmed problems |
 | [Project Collaboration Rules (Chinese)](AGENTS.md) | Rules for commits, documentation, testing, and local updates |
 
-The project has not specified an open-source license and has not been published to the VS Code Marketplace.
+The project has not specified an open-source license.
 
 ## Release code analysis
 
