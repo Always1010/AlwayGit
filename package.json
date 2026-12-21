@@ -2,7 +2,7 @@
   "name": "alwaygit",
   "displayName": "%manifest.displayName%",
   "description": "%manifest.description%",
-  "version": "1.11.0",
+  "version": "1.11.1",
   "publisher": "alwaygit-dev",
   "icon": "media/alwaygit.png",
   "repository": {
