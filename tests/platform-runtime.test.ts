@@ -171,6 +171,7 @@ describe('Native extension packaging', () => {
           'package.nls.json',
           'package.nls.zh-cn.json',
           'media/alwaygit.svg',
+          'media/alwaygit.png',
           'dist/THIRD_PARTY_NOTICES.txt',
           'dist/extension.cjs',
           'dist/terminal-host.cjs',
@@ -207,6 +208,13 @@ describe('Native extension packaging', () => {
           (file) => `extension/${file === 'README.md' ? 'readme.md' : file}`,
         );
         expect(() => verifyPackageContents(packaged, target)).not.toThrow();
+        expect(manifest.icon).toBe('media/alwaygit.png');
+        expect(() =>
+          verifyPackageContents(
+            packaged.filter((file) => file !== `extension/${manifest.icon}`),
+            target,
+          ),
+        ).toThrow(/Missing/);
         for (const leak of [
           ...excluded,
           `${runtime}lib/terminal.test.js`,

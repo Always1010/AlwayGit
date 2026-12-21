@@ -90,6 +90,7 @@ const releaseFiles = [
   'package.nls.json',
   'package.nls.zh-cn.json',
   'media/alwaygit.svg',
+  'media/alwaygit.png',
   'dist/THIRD_PARTY_NOTICES.txt',
   'dist/extension.cjs',
   'dist/terminal-host.cjs',
