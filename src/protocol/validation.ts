@@ -450,6 +450,7 @@ export const historySchema = z.object({
   ref: text.optional(),
   search: z.string().max(1000).optional(),
   head: text.optional(),
+  headFirst: z.boolean().optional(),
   file: fileHistorySchema.optional(),
   filters: historySearchSchema.optional(),
 });

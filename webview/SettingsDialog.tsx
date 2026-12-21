@@ -25,9 +25,11 @@ import {
   isLightTheme,
   presetColors,
   textColorForBackground,
+  type Appearance,
   type ResolvedTheme,
   type ThemePreference,
 } from './appearance';
+import { GRAPH_LANE_WIDTH, GraphRow, layoutGraph, type GraphCommit } from './graph';
 import { graphPalettes, type GraphPaletteId } from './graph/palettes';
 
 type SettingsPage =
@@ -334,6 +336,57 @@ function contrastRatio(foreground: string, background: string): number {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
+const historyPreview: (GraphCommit & { label: StaticMessageKey })[] = [
+  { oid: 'feature', parents: ['base'], label: 'settings.featureSearch' },
+  { oid: 'tree', parents: ['head'], working: true, label: 'history.workingTree' },
+  { oid: 'head', parents: ['base'], main: true, label: 'settings.hEADMain' },
+  { oid: 'base', parents: [], main: true, label: 'settings.graphCommonAncestor' },
+];
+const previewMainParents = new Map([
+  ['tree', 'head'],
+  ['head', 'base'],
+]);
+
+function HistoryDisplayPreview({ appearance, height }: { appearance: Appearance; height: number }) {
+  const t = useTranslation();
+  const docked = appearance.historyDockCurrentBranch;
+  const [feature, working, head, base] = historyPreview;
+  const commits = docked ? [working, head, feature, base] : historyPreview;
+  const graph = layoutGraph(
+    commits,
+    undefined,
+    appearance.palette,
+    appearance.colors,
+    docked ? head.oid : undefined,
+  );
+  return (
+    <figure className="settings-preview">
+      <figcaption>{t('settings.preview')}</figcaption>
+      <div className="settings-history-preview">
+        {graph.rows.map((row, index) => {
+          const sample = commits[index];
+          return (
+            <div key={row.oid} className={`commit-row ${index % 2 ? 'alternate' : ''}`}>
+              <GraphRow
+                row={row}
+                height={height}
+                width={2 * GRAPH_LANE_WIDTH}
+                head={sample.oid === head.oid}
+                working={sample.working}
+                main={sample.main}
+                mainParents={previewMainParents}
+                paletteId={appearance.palette}
+                paletteSize={appearance.colors.light.length}
+              />
+              <span className="truncate">{t(sample.label)}</span>
+            </div>
+          );
+        })}
+      </div>
+    </figure>
+  );
+}
+
 function GraphPreview({
   colors,
   main,
@@ -404,9 +457,7 @@ export function SettingsDialog({ theme }: { theme: ResolvedTheme }) {
   const [batchFetchConcurrency, setBatchFetchConcurrency] = useState(
       state.operationSettings.batchFetchConcurrency ?? 4,
     ),
-    [allowDetachedHead, setAllowDetachedHead] = useState(
-      state.operationSettings.allowDetachedHead,
-    ),
+    [allowDetachedHead, setAllowDetachedHead] = useState(state.operationSettings.allowDetachedHead),
     [defaultPullStrategy, setDefaultPullStrategy] = useState(
       state.operationSettings.defaultPullStrategy,
     ),
@@ -814,21 +865,23 @@ export function SettingsDialog({ theme }: { theme: ResolvedTheme }) {
                     />
                     {t('settings.alternateRows')}
                   </label>
-                  <figure className="settings-preview">
-                    <figcaption>{t('settings.preview')}</figcaption>
-                    <div className="settings-history-preview">
-                      {['settings.hEADMain', 'settings.featureSearch', 'settings.fixSidebar'].map(
-                        (key, index) => (
-                          <div key={key} className={`commit-row ${index % 2 ? 'alternate' : ''}`}>
-                            <span className="settings-history-node">
-                              <i className="push-node pushed" />
-                            </span>
-                            <span className="truncate">{t(key as StaticMessageKey)}</span>
-                          </div>
-                        ),
-                      )}
-                    </div>
-                  </figure>
+                  <label className="form-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={appearance.historyDockCurrentBranch}
+                      onChange={(event) =>
+                        updateAppearance({
+                          ...appearance,
+                          historyDockCurrentBranch: event.target.checked,
+                        })
+                      }
+                    />
+                    {t('settings.dockCurrentBranch')}
+                  </label>
+                  <HistoryDisplayPreview
+                    appearance={appearance}
+                    height={effectiveRowHeight(layout)}
+                  />
                 </section>
               </section>
             )}

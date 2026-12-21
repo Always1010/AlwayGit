@@ -924,10 +924,6 @@ export const catalog = {
     "en": "Reset {{branch}} to {{target}}",
     "zh-CN": "将 {{branch}} 重置到 {{target}}"
   },
-  "actions.cherryPickOnto": {
-    "en": "Cherry-pick {{target}} onto {{branch}}",
-    "zh-CN": "将 {{target}} Cherry-pick 到 {{branch}}"
-  },
   "actions.cherryPickReapplyWarning": {
     "en": "These commits are already in the branch history. Reapply only when their changes were reverted or removed. This can produce conflicts or an empty result.",
     "zh-CN": "这些提交已经在当前分支历史中。仅在其改动曾被撤销或移除、确需恢复时重新应用；此操作仍可能产生冲突或空结果。"
@@ -1007,6 +1003,42 @@ export const catalog = {
   "actions.rememberDeletionWorkspaceScope": {
     "en": "Saved to this VS Code workspace after at least one target is removed.",
     "zh-CN": "至少一项删除成功后保存到当前 VS Code 工作区。"
+  },
+  "actions.cherryPickApply": {
+    "en": "Apply Commits",
+    "zh-CN": "应用提交"
+  },
+  "actions.cherryPickReapply": {
+    "en": "Reapply Commits",
+    "zh-CN": "重新应用"
+  },
+  "actions.cherryPickChecking": {
+    "en": "Checking commit ancestry…",
+    "zh-CN": "正在检查提交关系…"
+  },
+  "actions.cherryPickCheckFailed": {
+    "en": "Could not check commit ancestry. Retry before applying these commits.",
+    "zh-CN": "无法检查提交关系，请重试后再应用提交。"
+  },
+  "actions.cherryPickContextChanged": {
+    "en": "The target repository, branch or HEAD changed. Close this window and select the commits again.",
+    "zh-CN": "目标仓库、分支或 HEAD 已变化，请关闭窗口并重新选择提交。"
+  },
+  "actions.cherryPickIncluded": {
+    "en": "Already in branch history",
+    "zh-CN": "已在分支历史中"
+  },
+  "actions.cherryPickChooseMainline": {
+    "en": "Choose a mainline parent",
+    "zh-CN": "请选择主线父提交"
+  },
+  "actions.cherryPickRetry": {
+    "en": "Retry ancestry check",
+    "zh-CN": "重新检查提交关系"
+  },
+  "actions.cherryPickTargetBranch": {
+    "en": "Target branch: {{branch}}",
+    "zh-CN": "目标分支：{{branch}}"
   },
   "arguments.gitCommandArgumentsAreTooLongSelectFewerItems": {
     "en": "Git command arguments are too long. Select fewer items or shorten the description and retry.",
@@ -1614,10 +1646,6 @@ export const catalog = {
     "en": "Filter paths…",
     "zh-CN": "筛选相对路径…"
   },
-  "details.copyPaths": {
-    "en": "Copy Paths",
-    "zh-CN": "复制路径"
-  },
   "details.currentDiffIsOutsideThePathFilter": {
     "en": "Current Diff is outside the path filter: ",
     "zh-CN": "当前 Diff 文件被路径筛选隐藏："
@@ -1901,8 +1929,8 @@ export const catalog = {
     "zh-CN": "分别显示未暂存和已暂存变更，保留分组操作。"
   },
   "changes.unifiedDescription": {
-    "en": "Show unstaged entries first, then staged entries; sort each area alphabetically.",
-    "zh-CN": "在一个列表中显示所有变更；未暂存在前、已暂存在后，各自按字母排序。"
+    "en": "Show unstaged entries first, then staged entries; apply the selected sort within each area.",
+    "zh-CN": "在一个列表中显示所有变更；未暂存在前、已暂存在后，各区内采用所选排序。"
   },
   "changes.changedFiles": {
     "en": "Changed Files",
@@ -1927,6 +1955,38 @@ export const catalog = {
   "changes.discardAllScope": {
     "en": "Discard all unstaged changes in this repository; keep staged changes.",
     "zh-CN": "丢弃当前仓库全部未暂存更改，保留已暂存内容。"
+  },
+  "details.sortBy": {
+    "en": "Sort by",
+    "zh-CN": "排序依据"
+  },
+  "details.sortCurrent": {
+    "en": "Sort changed files: {{key}} · {{direction}}",
+    "zh-CN": "变更文件排序：{{key}} · {{direction}}"
+  },
+  "details.sortName": {
+    "en": "File name",
+    "zh-CN": "文件名"
+  },
+  "details.sortPath": {
+    "en": "Full path",
+    "zh-CN": "完整路径"
+  },
+  "details.sortExtension": {
+    "en": "File type (extension)",
+    "zh-CN": "文件类型（扩展名）"
+  },
+  "details.sortStatus": {
+    "en": "Change status",
+    "zh-CN": "变更状态"
+  },
+  "details.sortAsc": {
+    "en": "Ascending A → Z",
+    "zh-CN": "升序 A → Z"
+  },
+  "details.sortDesc": {
+    "en": "Descending Z → A",
+    "zh-CN": "降序 Z → A"
   },
   "diff.before": {
     "en": "Before",
@@ -4440,16 +4500,16 @@ export const catalog = {
     "zh-CN": "复制工作树路径"
   },
   "menus.cherryPickCommitsTo": {
-    "en": "Cherry-pick {{count}} Commits to {{value}}",
-    "zh-CN": "将 {{count}} 个提交 Cherry-pick 到 {{value}}"
+    "en": "Cherry-pick {{count}} Commits to {{value}}…",
+    "zh-CN": "将 {{count}} 个提交 Cherry-pick 到 {{value}}…"
   },
   "menus.detachedHEAD": {
     "en": "Detached HEAD",
     "zh-CN": "Detached HEAD"
   },
   "menus.cherryPickTo": {
-    "en": "Cherry-pick to {{value}}",
-    "zh-CN": "Cherry-pick 到 {{value}}"
+    "en": "Cherry-pick to {{value}}…",
+    "zh-CN": "Cherry-pick 到 {{value}}…"
   },
   "menus.commits": {
     "en": "{{count}} Commits",
@@ -4462,10 +4522,6 @@ export const catalog = {
   "menus.copyCommitIDs": {
     "en": "Copy Commit IDs",
     "zh-CN": "复制提交 ID"
-  },
-  "menus.cherryPickMerge": {
-    "en": "Cherry-pick Merge…",
-    "zh-CN": "Cherry-pick 合并提交…"
   },
   "menus.revert": {
     "en": "Revert…",
@@ -4486,22 +4542,6 @@ export const catalog = {
   "menus.cherryPickCurrentHead": {
     "en": "This commit is the current branch HEAD.",
     "zh-CN": "该提交就是当前分支的最新提交。"
-  },
-  "menus.cherryPickAlreadyIncluded": {
-    "en": "The selection contains commits already in this branch. Deselect them before cherry-picking.",
-    "zh-CN": "所选提交中包含当前分支已有的提交，请先取消选择这些提交。"
-  },
-  "menus.cherryPickChecking": {
-    "en": "Checking whether this branch already includes the selected commits…",
-    "zh-CN": "正在检查当前分支是否已包含所选提交…"
-  },
-  "menus.cherryPickCheckFailed": {
-    "en": "Could not check commit ancestry. Close the menu, refresh and try again.",
-    "zh-CN": "无法检查提交关系，请关闭菜单、刷新后重试。"
-  },
-  "menus.cherryPickReapply": {
-    "en": "Reapply Historical Commits…",
-    "zh-CN": "重新应用历史提交…"
   },
   "menus.cherryPickSelectionChanged": {
     "en": "The selected commits are no longer loaded. Close this menu and select them again.",
@@ -5912,8 +5952,8 @@ export const catalog = {
     "zh-CN": "该提交就是当前分支的最新提交，不能 Cherry-pick 到自身。"
   },
   "service.cherryPickAlreadyIncluded": {
-    "en": "This branch already includes selected commits. Deselect them or explicitly confirm Reapply Historical Commits.",
-    "zh-CN": "当前分支已包含所选提交，请取消选择这些提交，或明确确认重新应用历史提交。"
+    "en": "This branch already includes selected commits. Explicitly confirm reapplication in the Cherry-pick dialog.",
+    "zh-CN": "当前分支历史中已包含所选提交，请在 Cherry-pick 窗口中明确确认重新应用。"
   },
   "service.cherryPickCheckFailed": {
     "en": "Could not check whether this branch already includes the selected commits.",
@@ -5998,6 +6038,14 @@ export const catalog = {
   "settings.alternateRows": {
     "en": "Use alternating row backgrounds",
     "zh-CN": "使用交替行底色"
+  },
+  "settings.dockCurrentBranch": {
+    "en": "Dock current branch on the left",
+    "zh-CN": "当前分支左侧停靠"
+  },
+  "settings.graphCommonAncestor": {
+    "en": "Common ancestor",
+    "zh-CN": "共同祖先"
   },
   "settings.showRowSeparators": {
     "en": "Show row separators",
@@ -8531,7 +8579,6 @@ export interface MessageParameters {
   "actions.hard": {  };
   "actions.fastForwardOnly": {  };
   "actions.resetBranchToTarget": { branch: ParameterValue; target: ParameterValue };
-  "actions.cherryPickOnto": { target: ParameterValue; branch: ParameterValue };
   "actions.cherryPickReapplyWarning": {  };
   "actions.cherryPickReapplyConfirm": {  };
   "actions.pushTag": {  };
@@ -8552,6 +8599,15 @@ export interface MessageParameters {
   "actions.rememberDeletionDefault": {  };
   "actions.rememberDeletionUserScope": {  };
   "actions.rememberDeletionWorkspaceScope": {  };
+  "actions.cherryPickApply": {  };
+  "actions.cherryPickReapply": {  };
+  "actions.cherryPickChecking": {  };
+  "actions.cherryPickCheckFailed": {  };
+  "actions.cherryPickContextChanged": {  };
+  "actions.cherryPickIncluded": {  };
+  "actions.cherryPickChooseMainline": {  };
+  "actions.cherryPickRetry": {  };
+  "actions.cherryPickTargetBranch": { branch: ParameterValue };
   "arguments.gitCommandArgumentsAreTooLongSelectFewerItems": {  };
   "arguments.messagesCannotContainNULCharacters": {  };
   "manifest.stopOperation": {  };
@@ -8702,7 +8758,6 @@ export interface MessageParameters {
   "details.selected": { count: number };
   "details.filterChangedFilePaths": {  };
   "details.filterPaths": {  };
-  "details.copyPaths": {  };
   "details.currentDiffIsOutsideThePathFilter": {  };
   "details.changedFiles": {  };
   "details.noFilesMatchThisPathFilter": {  };
@@ -8779,6 +8834,14 @@ export interface MessageParameters {
   "changes.stageAllScope": {  };
   "changes.unstageAllScope": {  };
   "changes.discardAllScope": {  };
+  "details.sortBy": {  };
+  "details.sortCurrent": { key: ParameterValue; direction: ParameterValue };
+  "details.sortName": {  };
+  "details.sortPath": {  };
+  "details.sortExtension": {  };
+  "details.sortStatus": {  };
+  "details.sortAsc": {  };
+  "details.sortDesc": {  };
   "diff.before": {  };
   "diff.after": {  };
   "diff.openDiff": {  };
@@ -9406,16 +9469,11 @@ export interface MessageParameters {
   "menus.commits": { count: number };
   "menus.compareCommits": {  };
   "menus.copyCommitIDs": {  };
-  "menus.cherryPickMerge": {  };
   "menus.revert": {  };
   "menus.reset": {  };
   "menus.copyCommitMessage": {  };
   "menus.commit": { value: ParameterValue };
   "menus.cherryPickCurrentHead": {  };
-  "menus.cherryPickAlreadyIncluded": {  };
-  "menus.cherryPickChecking": {  };
-  "menus.cherryPickCheckFailed": {  };
-  "menus.cherryPickReapply": {  };
   "menus.cherryPickSelectionChanged": {  };
   "menus.switchToNamedBranch": { name: ParameterValue };
   "menus.chooseBranchToCheckout": {  };
@@ -9790,6 +9848,8 @@ export interface MessageParameters {
   "settings.textWrapColumn": {  };
   "settings.textWrapHelp": {  };
   "settings.alternateRows": {  };
+  "settings.dockCurrentBranch": {  };
+  "settings.graphCommonAncestor": {  };
   "settings.showRowSeparators": {  };
   "settings.lineHeight": {  };
   "settings.diffLineHeight": {  };

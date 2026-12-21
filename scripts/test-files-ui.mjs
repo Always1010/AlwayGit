@@ -133,6 +133,7 @@ async function verifyFileSelectionPreview(page, list, screenshotPath) {
     );
   const reads = await previewReads();
   const selectedBackground = await first.evaluate((row) => getComputedStyle(row).backgroundColor);
+  const previewMarker = await first.evaluate((row) => getComputedStyle(row).boxShadow);
   const unchanged = async () => {
     assert.equal(
       await heading.innerText(),
@@ -145,6 +146,11 @@ async function verifyFileSelectionPreview(page, list, screenshotPath) {
       'The preview marker stays on the viewed file',
     );
     assert.equal(await previewReads(), reads, 'Batch selection must not fetch another Diff');
+    assert.equal(
+      await first.evaluate((row) => getComputedStyle(row).boxShadow),
+      previewMarker,
+      'The current Diff keeps its accent stripe independently of focus and operation selection',
+    );
   };
   const outlined = (row) =>
     row.evaluate((element) => getComputedStyle(element).outlineStyle !== 'none');
@@ -186,20 +192,30 @@ async function verifyFileSelectionPreview(page, list, screenshotPath) {
   assert.notEqual(
     clearedBackground,
     selectedBackground,
-    'Deselecting the viewed file must remove its selection background',
+    'Deselecting the viewed file replaces operation selection with the subtle preview background',
   );
-  const marker = await first.locator('.file-status').evaluate((icon) => ({
-    width: getComputedStyle(icon, '::before').width,
-    color: getComputedStyle(icon, '::before').backgroundColor,
-  }));
-  assert.equal(marker.width, '4px', 'The current Diff uses a small icon marker');
-  assert.notEqual(marker.color, 'rgba(0, 0, 0, 0)');
+  assert.match(
+    previewMarker,
+    /inset.*3px|3px.*inset/,
+    'The current Diff has a visible accent stripe',
+  );
+  assert.equal(
+    await first.locator('.file-basename').evaluate((name) => getComputedStyle(name).fontWeight),
+    '600',
+    'The current Diff filename is emphasized',
+  );
   if (screenshotPath) await page.screenshot({ path: screenshotPath });
   await third.locator('.file-name').hover();
-  assert.equal(
+  assert.notEqual(
     await third.evaluate((row) => getComputedStyle(row).backgroundColor),
     clearedBackground,
-    'Viewed and other unselected rows have the same hover background',
+    'Hovering another file stays visually distinct from the current Diff',
+  );
+  await first.locator('.file-name').hover();
+  assert.equal(
+    await first.evaluate((row) => getComputedStyle(row).backgroundColor),
+    clearedBackground,
+    'Hovering the current Diff retains its preview background',
   );
   await click(second, ['Meta']);
   assert.equal(await selectedCount(), 0, 'Cmd toggles selection on macOS');
@@ -252,6 +268,169 @@ async function verifyFileSelectionPreview(page, list, screenshotPath) {
     'An ordinary click switches the preview',
   );
   assert.notEqual(await heading.innerText(), previewTitle);
+}
+
+async function verifyFileSorting(page, panel) {
+  const rows = panel.locator('.file-item .file-name'),
+    sort = panel.getByRole('button', { name: /^Sort changed files:/ }),
+    menu = page.getByRole('menu', { name: 'Sort by', exact: true }),
+    paths = () =>
+      rows.evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')));
+  const open = async () => {
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('.file-selection-toolbar [aria-haspopup="menu"]')
+          ?.getAttribute('aria-busy') === 'false',
+    );
+    await sort.click();
+    await menu.waitFor();
+  };
+  await rows.first().click();
+  const selected = await rows.first().getAttribute('aria-label');
+  await open();
+  await menu.getByRole('menuitemradio', { name: 'File name', exact: true }).waitFor();
+  const preferences = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('files-preferences') || '{"changeListMode":"split"}'),
+  );
+  for (const theme of ['light', 'dark', 'paper']) {
+    await page.evaluate(
+      ({ preferences, theme }) =>
+        window.postMessage(
+          {
+            type: 'interfaceSettingsChanged',
+            settings: { ...preferences, appearance: { theme, palette: 'vivid', codeFont: 12 } },
+          },
+          '*',
+        ),
+      { preferences, theme },
+    );
+    await page
+      .getByTestId('workbench')
+      .and(page.locator(`[data-theme="${theme}"]`))
+      .waitFor();
+    const colors = await menu.evaluate((element) => {
+      const workbench = element.closest('.workbench'),
+        surface = getComputedStyle(workbench),
+        menu = getComputedStyle(element),
+        selected = getComputedStyle(element.querySelector('[aria-checked="true"]'));
+      return {
+        background: menu.backgroundColor,
+        expected: surface.backgroundColor,
+        foreground: menu.color,
+        expectedForeground: surface.color,
+        selectedBackground: selected.backgroundColor,
+        selectedColor: selected.color,
+      };
+    });
+    assert.equal(
+      colors.background,
+      colors.expected,
+      `${theme}: the menu inherits the Workbench surface`,
+    );
+    assert.equal(
+      colors.foreground,
+      colors.expectedForeground,
+      `${theme}: menu text follows the Workbench theme`,
+    );
+    assert.notEqual(
+      colors.selectedBackground,
+      colors.background,
+      `${theme}: the selected sort remains highlighted`,
+    );
+    assert.notEqual(
+      colors.selectedColor,
+      colors.foreground,
+      `${theme}: the selected sort uses the theme accent`,
+    );
+  }
+  await page.evaluate(
+    (settings) => window.postMessage({ type: 'interfaceSettingsChanged', settings }, '*'),
+    preferences,
+  );
+
+  await page.keyboard.press('Escape');
+  assert.equal(
+    await panel.locator('.file-item[aria-selected="true"]').count(),
+    1,
+    'Closing the sort menu must retain selection',
+  );
+  await open();
+  await menu.getByRole('menuitemradio', { name: 'Full path', exact: true }).click();
+  await page.waitForFunction(
+    () =>
+      document.querySelector('.detail-files .file-name')?.getAttribute('aria-label') ===
+      'README.md',
+  );
+  assert.deepEqual(await paths(), [
+    'README.md',
+    'src/features/auth/login.ts',
+    'src/services/auth/login.ts',
+  ]);
+  assert.equal(
+    await panel.locator('.file-item[aria-selected="true"] .file-name').getAttribute('aria-label'),
+    selected,
+  );
+  assert.equal(
+    await panel.locator('.file-item[aria-current="true"] .file-name').getAttribute('aria-label'),
+    selected,
+  );
+  await panel
+    .getByRole('button', { name: 'src/services/auth/login.ts', exact: true })
+    .click({ modifiers: ['Shift'] });
+  assert.equal(
+    await panel.locator('.file-item[aria-selected="true"]').count(),
+    2,
+    'Shift ranges follow the sorted visible order',
+  );
+  await open();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(
+    () =>
+      document.querySelector('.detail-files .file-name')?.getAttribute('aria-label') ===
+      'src/services/auth/login.ts',
+  );
+  assert.deepEqual(await paths(), [
+    'src/services/auth/login.ts',
+    'src/features/auth/login.ts',
+    'README.md',
+  ]);
+  await page.waitForFunction(
+    () => JSON.parse(localStorage.getItem('files-preferences')).fileSort.direction === 'desc',
+  );
+  await open();
+  assert.equal(
+    await menu
+      .getByRole('menuitemradio', { name: 'Full path', exact: true })
+      .getAttribute('aria-checked'),
+    'true',
+  );
+  assert.equal(
+    await menu
+      .getByRole('menuitemradio', { name: 'Descending Z → A', exact: true })
+      .getAttribute('aria-checked'),
+    'true',
+  );
+  await page.screenshot({ path: 'artifacts/changed-files-sort-menu.png' });
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await panel.locator('.file-item').first().waitFor();
+  assert.deepEqual(
+    await paths(),
+    ['src/services/auth/login.ts', 'src/features/auth/login.ts', 'README.md'],
+    'The applied sort survives reopening',
+  );
+  await page.screenshot({ path: 'artifacts/changed-files-sort-descending.png' });
+  await open();
+  await menu.getByRole('menuitemradio', { name: 'File name', exact: true }).click();
+  await open();
+  await menu.getByRole('menuitemradio', { name: 'Ascending A → Z', exact: true }).click();
+  await page.waitForFunction(
+    () => JSON.parse(localStorage.getItem('files-preferences')).fileSort.direction === 'asc',
+  );
+  await panel.locator('.detail-files').focus();
+  await page.keyboard.press('Escape');
 }
 
 export async function verifyFiles(browser, url) {
@@ -450,6 +629,7 @@ export async function verifyFiles(browser, url) {
       36,
       'Default two-line rows reserve space for complete file-name glyphs',
     );
+    await verifyFileSorting(page, panel);
     await verifyFilePathDisplay(page, panel.locator('.detail-files'));
     await verifyFileSelectionPreview(page, panel.locator('.detail-files'));
     await historyCommits.nth(1).click({ modifiers: ['Control'] });
@@ -479,18 +659,7 @@ export async function verifyFiles(browser, url) {
       1,
       'Select All must stay within filtered files',
     );
-    await panel.getByRole('button', { name: 'Copy Paths (1)', exact: true }).click();
-    await page.waitForFunction(() =>
-      window.__filesFixture.calls.some((call) => call.method === 'copyText'),
-    );
-    assert.equal(
-      await page.evaluate(
-        () =>
-          window.__filesFixture.calls.filter((call) => call.method === 'copyText').at(-1).payload
-            .text,
-      ),
-      'src/services/auth/login.ts',
-    );
+    assert.equal(await panel.getByRole('button', { name: /^Copy Paths/ }).count(), 0);
     await filter.fill('missing/directory');
     await panel.getByText('No files match this path filter', { exact: true }).waitFor();
     await filter.fill('');
@@ -503,18 +672,6 @@ export async function verifyFiles(browser, url) {
       await page.evaluate(() => window.getSelection().toString()),
       '',
       'Ctrl+A must not select page text',
-    );
-    await panel.getByRole('button', { name: 'Copy Paths (3)', exact: true }).click();
-    await page.waitForFunction(
-      () => window.__filesFixture.calls.filter((call) => call.method === 'copyText').length === 2,
-    );
-    assert.equal(
-      await page.evaluate(
-        () =>
-          window.__filesFixture.calls.filter((call) => call.method === 'copyText').at(-1).payload
-            .text,
-      ),
-      'src/features/auth/login.ts\nsrc/services/auth/login.ts\nREADME.md',
     );
     await page.keyboard.press('Escape');
     assert.equal(await panel.locator('.file-item[aria-selected="true"]').count(), 0);
@@ -531,7 +688,7 @@ export async function verifyFiles(browser, url) {
     );
     await menu.getByRole('menuitem', { name: 'Copy Path', exact: true }).click();
     await page.waitForFunction(
-      () => window.__filesFixture.calls.filter((call) => call.method === 'copyText').length === 3,
+      () => window.__filesFixture.calls.filter((call) => call.method === 'copyText').length === 1,
     );
     assert.equal(
       await page.evaluate(

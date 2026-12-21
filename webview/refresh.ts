@@ -41,7 +41,12 @@ export function mergeChanges(
   return { paths: [...new Set([...a.paths, ...b.paths])], index: !!(a.index || b.index) };
 }
 
-export function historyKey(snapshot: Snapshot, refs: string[], file?: FileHistoryFilter): string {
+export function historyKey(
+  snapshot: Snapshot,
+  refs: string[],
+  file?: FileHistoryFilter,
+  headFirst = false,
+): string {
   // HEAD supplies the Working Tree node; all remote tips determine pushed markers.
   const index = indexRefs(snapshot.refs);
   return JSON.stringify([
@@ -51,30 +56,8 @@ export function historyKey(snapshot: Snapshot, refs: string[], file?: FileHistor
     refs.map((name) => [name, name === 'HEAD' ? snapshot.head : index.byName.get(name)?.oid]),
     index.remote.map((ref) => [ref.fullName, ref.oid]).sort(),
     fileHistoryKey(file),
+    headFirst,
   ]);
-}
-
-/** Order only the selected refs; checkout must never expand the user's scope. */
-export function orderHistoryRefs(
-  snapshot: Snapshot | undefined,
-  refs: readonly string[],
-): string[] {
-  const byName = new Map(snapshot?.refs.map((ref) => [ref.fullName, ref]));
-  const priority = (name: string) => {
-    const ref = byName.get(name);
-    if (name === 'HEAD' || (ref?.kind === 'local' && ref.name === snapshot?.branch)) return 0;
-    if (
-      snapshot?.defaultBranch &&
-      ref &&
-      ((ref.kind === 'local' && ref.name === snapshot.defaultBranch) ||
-        (ref.kind === 'remote' && ref.name.endsWith(`/${snapshot.defaultBranch}`)))
-    )
-      return 1;
-    return 2;
-  };
-  return [...new Set(refs)].sort(
-    (a, b) => priority(a) - priority(b) || (a < b ? -1 : a > b ? 1 : 0),
-  );
 }
 
 export function shareSnapshot(previous: Snapshot | undefined, incoming: Snapshot): Snapshot {

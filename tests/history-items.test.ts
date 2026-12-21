@@ -30,6 +30,30 @@ describe('history display items', () => {
     expect(items[0]).toMatchObject({ kind: 'working', parents: [] });
   });
 
+  it('adds Working Tree on the same page as HEAD, after earlier pages already displayed', () => {
+    const side = commit('side', ['base']),
+      head = commit('head', ['base']);
+    const scope = { headInScope: true };
+    expect(buildHistoryItems([side], head, true, scope).map((item) => item.oid)).toEqual(['side']);
+    expect(buildHistoryItems([side, head], head, true, scope).map((item) => item.oid)).toEqual([
+      'side',
+      WORKING_TREE_OID,
+      'head',
+    ]);
+  });
+
+  it('docks Working Tree at the top and connects it to HEAD while its page is pending', () => {
+    const tip = commit('ahead', ['head']),
+      head = commit('head');
+    const dock = { headInScope: true, docked: true };
+    const first = buildHistoryItems([tip], head, true, dock);
+    const whole = buildHistoryItems([tip, head], head, true, dock);
+    expect(first).toEqual(whole.slice(0, 2));
+    expect(whole.map((item) => item.oid)).toEqual([WORKING_TREE_OID, 'ahead', 'head']);
+    expect(first[0]).toMatchObject({ kind: 'working', parents: ['head'] });
+    expect(buildHistoryItems([], head, true, { docked: true })[0].parents).toEqual([]);
+  });
+
   it('renders a standalone mutable root before the first commit exists', () => {
     expect(buildHistoryItems([], undefined)).toEqual([
       { kind: 'working', key: WORKING_TREE_OID, oid: WORKING_TREE_OID, parents: [] },

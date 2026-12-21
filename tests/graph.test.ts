@@ -77,6 +77,79 @@ describe('Git history graph', () => {
     expect(graph.endState.lanes).toEqual([]);
   });
 
+  it('docks the checked-out path in a cross merge and joins side edges at their own ancestor', () => {
+    const commits = [
+      { ...commit('working', 'A2'), working: true },
+      commit('A2', 'M1'),
+      commit('B2', 'M2'),
+      commit('M2', 'B1', 'A1'),
+      commit('M1', 'A1', 'B1'),
+      commit('B1', 'base'),
+      commit('A1', 'base'),
+      commit('base'),
+    ];
+    const ordinary = layoutGraph(commits);
+    const docked = layoutGraph(commits, undefined, undefined, undefined, 'A2');
+    expect(ordinary.rows.map((row) => row.lane)).toEqual([0, 0, 1, 1, 0, 0, 1, 0]);
+    expect(docked.rows.map((row) => row.oid)).toEqual(ordinary.rows.map((row) => row.oid));
+    expect(docked.rows.map((row) => row.lane)).toEqual([0, 0, 1, 1, 0, 1, 0, 0]);
+    for (const row of docked.rows.slice(4, 6)) {
+      expect(row.segments).toContainEqual(
+        expect.objectContaining({ source: 'M2', target: 'A1', kind: 'through', toLane: 2 }),
+      );
+    }
+    expect(docked.rows[6].segments).toContainEqual(
+      expect.objectContaining({
+        source: 'M2',
+        target: 'A1',
+        kind: 'incoming',
+        fromLane: 2,
+        toLane: 0,
+      }),
+    );
+    expect(docked.endState.lanes).toEqual([]);
+    for (let boundary = 0; boundary <= commits.length; boundary++) {
+      const start = layoutGraph(commits.slice(0, boundary), undefined, undefined, undefined, 'A2');
+      const end = layoutGraph(commits.slice(boundary), start.endState, undefined, undefined, 'A2');
+      expect([...start.rows, ...end.rows]).toEqual(docked.rows);
+      expect(end.endState).toEqual(docked.endState);
+    }
+  });
+
+  it('keeps an empty dock across unrelated history and releases it after the checked-out root', () => {
+    const unrelated = Array.from({ length: 7 }, (_, index) => commit(`other-${index}`));
+    const page = layoutGraph(unrelated, undefined, undefined, undefined, 'detached');
+    expect(page.rows.map((row) => row.lane)).toEqual(unrelated.map(() => 1));
+    expect(page.endState).toMatchObject({ lanes: [null], dockTarget: 'detached' });
+    const end = layoutGraph(
+      [commit('detached'), commit('older-unrelated')],
+      page.endState,
+      undefined,
+      undefined,
+      'detached',
+    );
+    expect(end.rows.map((row) => row.lane)).toEqual([0, 0]);
+    expect(end.endState.lanes).toEqual([]);
+  });
+
+  it('docks the projected first parent in a file graph and stops when that chain ends', () => {
+    const commits = [
+      { ...commit('head', 'side', 'earlier'), firstParent: 'earlier' },
+      { ...commit('earlier', 'root'), firstParent: null },
+      commit('side', 'root'),
+      commit('root'),
+    ];
+    const graph = layoutGraph(commits, undefined, undefined, undefined, 'head');
+    expect(graph.rows[0].segments.map(({ target, toLane }) => [target, toLane])).toEqual([
+      ['side', 1],
+      ['earlier', 0],
+    ]);
+    expect(graph.rows[1].lane).toBe(0);
+    const prefix = layoutGraph(commits.slice(0, 2), undefined, undefined, undefined, 'head');
+    expect(prefix.endState.dockTarget).toBeUndefined();
+    expect(prefix.endState.lanes.map((lane) => lane?.oid)).toEqual(['side', 'root']);
+  });
+
   it('draws all octopus parents and handles unrelated roots while paths pass through', () => {
     const graph = layoutGraph([
       commit('octopus', 'a', 'b', 'c', 'd'),
@@ -334,6 +407,67 @@ describe('Git history graph', () => {
     expect(colors.every((color) => color >= 0 && color < 8)).toBe(true);
     for (let index = 1; index < colors.length; index++)
       expect(colors[index]).not.toBe(colors[index - 1]);
+  });
+
+  it('keeps nearby unmerged and merged paths distinct across every page boundary', () => {
+    const history = [
+      commit('head', 'merge'),
+      commit('unmerged-tip', 'unmerged'),
+      commit('unmerged', 'merge'),
+      commit('merge', 'base', 'merged-tip'),
+      commit('merged-tip', 'base'),
+      commit('base'),
+    ];
+    for (const palette of graphPalettes) {
+      for (const colors of [
+        undefined,
+        { light: palette.light.slice(0, 4), dark: palette.dark.slice(0, 4) },
+      ]) {
+        const whole = layoutGraph(history, undefined, palette.id, colors);
+        expect(whole.rows[1].color).not.toBe(whole.rows[4].color);
+        expect(whole.rows[2].color).toBe(whole.rows[1].color);
+        for (let boundary = 0; boundary <= history.length; boundary++) {
+          const first = layoutGraph(history.slice(0, boundary), undefined, palette.id, colors);
+          const second = layoutGraph(history.slice(boundary), first.endState, palette.id, colors);
+          expect([...first.rows, ...second.rows]).toEqual(whole.rows);
+          expect(second.endState).toEqual(whole.endState);
+        }
+        if (colors) {
+          const changed = { light: [...colors.light].reverse(), dark: [...colors.dark].reverse() };
+          expect(layoutGraph(history, whole.endState, palette.id, changed)).toEqual(
+            layoutGraph(history, undefined, palette.id, changed),
+          );
+        }
+      }
+    }
+  });
+
+  it('uses every color before rotating retired colors with bounded allocation history', () => {
+    for (const palette of graphPalettes) {
+      const history = [
+        commit('main', 'base'),
+        ...Array.from({ length: (palette.light.length - 1) * 3 }, (_, index) =>
+          commit(`topic-${index}`, 'base'),
+        ),
+        commit('base'),
+      ];
+      const graph = layoutGraph(history, undefined, palette.id);
+      const colors = graph.rows.slice(1, -1).map((row) => row.color);
+      const firstCycle = colors.slice(0, palette.light.length - 1);
+      expect(new Set(firstCycle).size).toBe(palette.light.length - 1);
+      expect(colors).not.toContain(graph.rows[0].color);
+      expect(colors).toEqual([...firstCycle, ...firstCycle, ...firstCycle]);
+      expect(graph.endState.colorHistory).toHaveLength(palette.light.length);
+      let state = undefined as Parameters<typeof layoutGraph>[1];
+      const pagedRows = [] as typeof graph.rows;
+      for (const row of history) {
+        const page = layoutGraph([row], state, palette.id);
+        pagedRows.push(...page.rows);
+        state = page.endState;
+      }
+      expect(pagedRows).toEqual(graph.rows);
+      expect(state).toEqual(graph.endState);
+    }
   });
 
   it('preserves lineage, cursor and colors across pages and resets for a new palette', () => {

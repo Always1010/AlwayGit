@@ -1,4 +1,5 @@
 import type { ShortcutOverrides } from '../src/protocol/shortcuts';
+import type { FileSort } from '../src/protocol/file-sort';
 import { useEffect, useState } from 'react';
 import type { LayoutState } from './rpc';
 import type { Language } from './i18n';
@@ -30,6 +31,7 @@ export interface Appearance {
   diffRowSeparators: boolean;
   historyRowSeparators: boolean;
   historyAlternateRows: boolean;
+  historyDockCurrentBranch: boolean;
   fileSpacing: number;
   filePathDisplay: FilePathDisplay;
   pullBadgeColor: string;
@@ -49,6 +51,7 @@ export interface InterfaceSettings {
   singleKeyShortcuts: boolean;
   shortcutOverrides: ShortcutOverrides;
   changeListMode: 'split' | 'unified';
+  fileSort: FileSort;
 }
 export type InterfaceSettingsUpdate = Partial<Omit<InterfaceSettings, 'appearance'>> & {
   appearance?: Partial<Appearance>;
@@ -75,6 +78,7 @@ export const defaultAppearance: Appearance = {
   diffRowSeparators: false,
   historyRowSeparators: false,
   historyAlternateRows: false,
+  historyDockCurrentBranch: true,
   fileSpacing: 1,
   filePathDisplay: 'stacked',
   pullBadgeColor: defaultPullBadgeColor,
@@ -128,6 +132,8 @@ export function normalizeAppearance(value: Partial<Appearance> = {}): Appearance
       : 100,
     historyRowSeparators: value.historyRowSeparators === true,
     historyAlternateRows: value.historyAlternateRows === true,
+    historyDockCurrentBranch:
+      value.historyDockCurrentBranch ?? defaultAppearance.historyDockCurrentBranch,
     fileSpacing: Number.isFinite(value.fileSpacing)
       ? Math.round(Math.max(0, Math.min(8, value.fileSpacing!)))
       : 1,

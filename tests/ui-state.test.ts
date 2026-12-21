@@ -903,6 +903,13 @@ describe('repository UI consistency', () => {
     );
   });
   it('returns from pending navigation to the successful view and cancels the stale read', async () => {
+    const original = bridge.rpc.getMockImplementation()!;
+    bridge.rpc.mockImplementation(async (method, ...args) => {
+      const result = await original(method, ...args);
+      return method === 'history'
+        ? { ...(result as HistoryPage), head: commit, headInScope: true }
+        : result;
+    });
     await store.getState().selectRepository('a');
     store.getState().setHistoryScroll(640);
     const pending = deferred<HistoryPage>(),
@@ -922,7 +929,8 @@ describe('repository UI consistency', () => {
       historyScrollTop: 640,
       historyRestoreTop: 640,
       commits: [commit],
-      displayedHistory: { refs: ['HEAD'], search: '' },
+      historyHead: commit,
+      displayedHistory: { refs: ['HEAD'], search: '', headInScope: true },
     });
     pending.resolve({
       commits: [{ ...commit, oid: 'stale' }],
@@ -985,7 +993,11 @@ describe('repository UI consistency', () => {
       hasMore: false,
     });
     await vi.waitFor(() => expect(store.getState().historyLoading).toBe(false));
-    expect(store.getState().displayedHistory).toEqual({ refs: ['refs/tags/v1'], search: '' });
+    expect(store.getState().displayedHistory).toEqual({
+      refs: ['refs/tags/v1'],
+      search: '',
+      headFirst: true,
+    });
     bridge.rpc.mockImplementation((method, ...args) =>
       method === 'history' ? Promise.reject(new Error('offline')) : fallback(method, ...args),
     );
@@ -1227,11 +1239,10 @@ describe('repository UI consistency', () => {
       browseComparisonTree,
     });
     const target = { kind: 'commit' as const, oid: 'target', oids: ['target', 'base'] };
-    const menu = menuFor(target, api, { included: ['base'] }).items;
+    const menu = menuFor(target, api).items;
     expect(menu.map((item) => item.label)).toEqual([
       'Compare Commits',
       expect.stringContaining('Cherry-pick'),
-      'Reapply Historical Commits…',
       'Copy Commit IDs',
       translate('en', 'treeCompare.browse'),
     ]);
@@ -1239,9 +1250,7 @@ describe('repository UI consistency', () => {
     expect(menu.slice(0, -1).some((item) => item.separatorBefore)).toBe(false);
     menu.at(-1)!.run();
     expect(browseComparisonTree).toHaveBeenCalledWith('target', 'base');
-    const multiple = menuFor({ ...target, oids: ['target', 'base', 'third'] }, api, {
-      included: [],
-    }).items;
+    const multiple = menuFor({ ...target, oids: ['target', 'base', 'third'] }, api).items;
     expect(multiple.map((item) => item.label)).toEqual([
       expect.stringContaining('Cherry-pick'),
       'Copy Commit IDs',
@@ -1249,7 +1258,7 @@ describe('repository UI consistency', () => {
     expect(multiple.some((item) => item.separatorBefore)).toBe(false);
   });
 
-  it('disables already-included cherry-picks, waits for ancestry and keeps deliberate historical reapplication separate', async () => {
+  it('opens one stable cherry-pick confirmation without querying ancestry from the menu', async () => {
     await store.getState().selectRepository('a');
     store.setState({ commits: [commit, ...['topic', 'old'].map((oid) => ({ ...commit, oid }))] });
     const { menuFor } = await import('../webview/menus');
@@ -1266,48 +1275,42 @@ describe('repository UI consistency', () => {
         removeRepositories: noop,
         fetchRepositories: noop,
       };
-    const cherry = (
-      oid: string,
-      check?: { included: string[]; failed?: boolean },
-      oids?: string[],
-    ) =>
-      menuFor({ kind: 'commit', oid, oids }, api, check).items.find((item) =>
+    const cherry = (oid: string, oids?: string[]) =>
+      menuFor({ kind: 'commit', oid, oids }, api).items.find((item) =>
         item.label.startsWith('Cherry-pick'),
       )!;
-    expect(cherry('abc', { included: [] })).toMatchObject({
+    const checksBefore = bridge.rpc.mock.calls.filter(
+      ([method]) => method === 'cherryPickCheck',
+    ).length;
+    expect(cherry('abc')).toMatchObject({
       disabled: true,
       reason: 'This commit is the current branch HEAD.',
     });
-    expect(
-      menuFor({ kind: 'commit', oid: 'abc' }, api, { included: ['abc'] }).items.some(
-        (item) => item.label === 'Reapply Historical Commits…',
-      ),
-    ).toBe(false);
-    expect(cherry('old')).toMatchObject({
-      disabled: true,
-      reason: 'Checking whether this branch already includes the selected commits…',
-    });
-    expect(cherry('old', { included: [], failed: true }).disabled).toBe(true);
-    expect(cherry('old', { included: ['old'] }).disabled).toBe(true);
-    const reapply = menuFor({ kind: 'commit', oid: 'old' }, api, { included: ['old'] }).items.find(
-      (item) => item.label === 'Reapply Historical Commits…',
-    )!;
-    expect(reapply.disabled).toBe(false);
-    reapply.run();
-    expect(open).toHaveBeenCalledWith({ type: 'cherry-pick', target: 'old', reapply: true });
-    expect(cherry('topic', { included: [] }).disabled).toBe(false);
-    expect(cherry('topic', { included: ['old'] }, ['topic', 'old']).disabled).toBe(true);
-    expect(cherry('topic', { included: [] }, ['topic', 'abc']).disabled).toBe(true);
+    for (const oid of ['old', 'topic', 'old']) {
+      const entry = cherry(oid);
+      expect(entry).toMatchObject({ label: 'Cherry-pick to main…', disabled: false });
+      entry.run();
+      expect(open).toHaveBeenLastCalledWith({ type: 'cherry-pick', target: oid });
+      expect(
+        menuFor({ kind: 'commit', oid }, api).items.some((item) =>
+          item.label.startsWith('Reapply'),
+        ),
+      ).toBe(false);
+    }
+    expect(bridge.rpc.mock.calls.filter(([method]) => method === 'cherryPickCheck')).toHaveLength(
+      checksBefore,
+    );
+    expect(cherry('topic', ['topic', 'old']).disabled).toBe(false);
+    expect(cherry('topic', ['topic', 'abc']).disabled).toBe(true);
     store.setState({
       commits: [
         ...store.getState().commits,
         { ...commit, oid: 'merged', parents: ['abc', 'other'] },
       ],
     });
-    expect(cherry('merged', { included: ['merged'] }).disabled).toBe(true);
-    expect(cherry('merged', { included: [] }).disabled).toBe(false);
-    expect(cherry('topic', { included: [] }, ['topic', 'merged']).disabled).toBe(true);
-    expect(cherry('missing', { included: [] }).disabled).toBe(true);
+    expect(cherry('merged').disabled).toBe(false);
+    expect(cherry('topic', ['topic', 'merged']).disabled).toBe(true);
+    expect(cherry('missing').disabled).toBe(true);
   });
   it('keeps the newest catalog and active repository when an older initialization finishes late', async () => {
     await store.getState().selectRepository('b');
@@ -1755,6 +1758,7 @@ describe('repository UI consistency', () => {
         diffRowSeparators: true,
         historyRowSeparators: true,
         historyAlternateRows: true,
+        historyDockCurrentBranch: false,
         fileSpacing: 5,
         filePathDisplay: 'inline',
         currentBranchColor: '#00ff99',
@@ -1767,6 +1771,7 @@ describe('repository UI consistency', () => {
     expect(store.getState().singleKeyShortcuts).toBe(false);
     expect(store.getState().appearance.palette).toBe('extended');
     expect(store.getState().appearance.diffRowSeparators).toBe(true);
+    expect(store.getState().appearance.historyDockCurrentBranch).toBe(false);
     expect(store.getState().appearance.filePathDisplay).toBe('inline');
     expect(store.getState().appearance).toMatchObject({
       currentBranchColor: '#00FF99',
@@ -1850,6 +1855,7 @@ describe('repository UI consistency', () => {
         diffRowSeparators: true,
         historyRowSeparators: true,
         historyAlternateRows: true,
+        historyDockCurrentBranch: false,
         fileSpacing: 6,
         filePathDisplay: 'name-only',
         pullBadgeColor: '#008F5D',
@@ -1874,6 +1880,7 @@ describe('repository UI consistency', () => {
       diffRowSeparators: true,
       historyRowSeparators: true,
       historyAlternateRows: true,
+      historyDockCurrentBranch: false,
       fileSpacing: 6,
       filePathDisplay: 'name-only',
       pullBadgeColor: '#008F5D',
@@ -1924,10 +1931,14 @@ describe('repository UI consistency', () => {
       textWrapColumn: 100,
       historyRowSeparators: false,
       historyAlternateRows: false,
+      historyDockCurrentBranch: true,
       fileSpacing: 1,
       filePathDisplay: 'stacked',
       currentBranchColor: '#2463C5',
       currentRepositoryColor: '#2463C5',
+    });
+    expect(normalizeAppearance({ ...legacy, historyDockCurrentBranch: false })).toMatchObject({
+      historyDockCurrentBranch: false,
     });
     for (const codeRowHeight of [15, 37, 19.5]) {
       expect(sessionSchema.safeParse({ appearance: { ...legacy, codeRowHeight } }).success).toBe(
@@ -2367,7 +2378,33 @@ describe('repository UI consistency', () => {
     const calls = bridge.rpc.mock.calls.filter(([method]) => method === 'history');
     expect(calls.at(-1)?.[2]).toMatchObject({ offset: 1, tips: ['fixed-tip'] });
   });
-  it('orders selected refs by current branch, default branch and name without expanding the scope', async () => {
+  it('restarts history for a docking preference change and discards a canceled order', async () => {
+    await store.getState().selectRepository('a');
+    const calls = () => bridge.rpc.mock.calls.filter(([method]) => method === 'history');
+    expect(calls().at(-1)?.[2]).toMatchObject({ offset: 0, headFirst: true });
+    const oldPage = deferred<HistoryPage>();
+    const read = bridge.rpc.getMockImplementation()!;
+    bridge.rpc.mockImplementation((method, repo, payload, options) =>
+      method === 'history' && !payload.headFirst && !payload.offset
+        ? oldPage.promise
+        : read(method, repo, payload, options),
+    );
+    store.getState().beginSettings();
+    store.getState().previewSettings({ appearance: { historyDockCurrentBranch: false } });
+    expect(calls().at(-1)?.[2]).toMatchObject({ offset: 0 });
+    expect(calls().at(-1)?.[2].headFirst).toBeUndefined();
+    const pending = calls().at(-1)?.[3].signal as AbortSignal;
+    await store.getState().finishSettings(false);
+    expect(pending.aborted).toBe(true);
+    expect(calls().at(-1)?.[2]).toMatchObject({ offset: 0, headFirst: true });
+    oldPage.resolve({ commits: [], nextOffset: 0, tips: ['stale'], hasMore: false });
+    await vi.waitFor(() => expect(store.getState().historyLoading).toBe(false));
+    expect(store.getState().tips).toEqual(['fixed-tip']);
+    expect(store.getState().displayedHistory?.headFirst).toBe(true);
+    await store.getState().loadHistory(true);
+    expect(calls().at(-1)?.[2]).toMatchObject({ offset: 1, tips: ['fixed-tip'], headFirst: true });
+  });
+  it('passes selected refs in a stable order without prioritizing either branch or expanding scope', async () => {
     const names = ['zeta', 'main', 'topic', 'alpha'];
     store.setState({
       repoId: a.id,
@@ -2386,7 +2423,7 @@ describe('repository UI consistency', () => {
     });
     await store.getState().loadHistory();
     expect(bridge.rpc.mock.calls.find(([method]) => method === 'history')?.[2]).toMatchObject({
-      tips: ['refs/heads/topic', 'refs/heads/main', 'refs/heads/alpha', 'refs/heads/zeta'],
+      tips: ['refs/heads/alpha', 'refs/heads/main', 'refs/heads/topic', 'refs/heads/zeta'],
     });
     bridge.rpc.mockClear();
     store.setState({ checkedRefs: ['refs/heads/zeta', 'refs/heads/alpha'] });
@@ -3801,6 +3838,8 @@ describe('advanced history search', () => {
 describe('file history navigation', () => {
   it('opens the right-clicked file, binds its revision and auto-selects its historical Diff', async () => {
     await store.getState().selectRepository('a');
+    store.getState().setSearch('prior search');
+    await store.getState().loadHistory();
     const fallback = bridge.rpc.getMockImplementation()!,
       parent = 'actual-parent';
     const matching = {
@@ -3831,10 +3870,6 @@ describe('file history navigation', () => {
           : fallback(method, repoId, payload),
     );
     store.getState().setHistoryScroll(420);
-    store.setState({
-      search: 'prior search',
-      displayedHistory: { refs: ['HEAD'], search: 'prior search' },
-    });
     const { menuFor } = await import('../webview/menus');
     const noop = vi.fn(),
       api = {

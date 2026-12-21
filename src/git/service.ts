@@ -89,7 +89,7 @@ import { lfsActionSchema, type LfsHistoricalRequest, type LfsTrackRequest } from
 import type { ReflogQuery } from '../protocol/reflog';
 import type { RevisionTreeRequest, RevisionTreeSearchRequest } from '../protocol/tree';
 import { fileHistoryIndex, type FileHistoryIndex } from './file-history';
-import { orderHistory } from './history-order';
+import { preferHistoryHead } from './history-order';
 import { redactSecrets, SecretRedactor } from '../application/logging';
 import { BlobCache } from './blob-cache';
 import { OperationGuards, readOperationFile } from './operation-guards';
@@ -1221,6 +1221,7 @@ export class GitService implements GitServiceContract {
       throw new GitError(localizeMessage('service.invalidSearch'), 'INVALID_ARGUMENT');
     const filters = parsedFilters.data,
       advanced = hasHistorySearch(filters);
+    const preferredHead = query.headFirst && !query.search && !advanced ? currentHead : undefined;
     const paths = filters.path ? [validateFilePath(filters.path)] : [];
     const normalizedFilters = paths.length ? { ...filters, path: paths[0] } : filters;
     const candidateFilters =
@@ -1404,6 +1405,12 @@ export class GitService implements GitServiceContract {
       }
       if (cachedFileMatches === undefined && fileMatchKey)
         pendingHistoryMatches.push({ key: fileMatchKey, ids: matching.map((entry) => entry.oid) });
+      if (preferredHead)
+        matching = preferHistoryHead(
+          matching,
+          preferredHead,
+          (entry) => entry.fileHistory.graphParents,
+        );
       const selected = matching.slice(offset, offset + limit);
       // --stdin enables revision walking even with --no-walk on some Git
       // versions. Bounded argv batches fetch exactly the selected identities.
@@ -1478,20 +1485,20 @@ export class GitService implements GitServiceContract {
         tips,
         filePaths: index.filePaths,
         ...(head ? { head } : {}),
+        headInScope: !!currentHead && matching.some((entry) => entry.oid === currentHead),
         nextOffset: offset + visible.length,
         hasMore: offset + visible.length < matching.length,
       };
     }
-    // Pin the complete priority order before pagination. Sorting one loaded page
-    // cannot know which shared ancestors must wait for children on later pages.
+    // Freeze Git's order for the complete scope before filtering and paging.
     const orderKey = JSON.stringify([
       'history-order',
       repo.id,
       repo.commonDir,
       tips,
-      currentHead ?? '',
       query.search ?? '',
       historySearchKey(normalizedFilters),
+      preferredHead,
       await shallowState(),
     ]);
     const cachedOrder = this.cachedHistoryMatches(orderKey);
@@ -1501,7 +1508,7 @@ export class GitService implements GitServiceContract {
         ? (
             await this.run(
               repo,
-              ['rev-list', '--topo-order', '--parents', '--stdin', '--'],
+              ['rev-list', '--topo-order', '--stdin', '--'],
               false,
               undefined,
               {
@@ -1513,13 +1520,7 @@ export class GitService implements GitServiceContract {
             .toString('utf8')
             .trim()
         : '';
-      const nodes = topology
-        ? topology.split('\n').map((line) => {
-            const [oid, ...parents] = line.trim().split(' ');
-            return { oid, parents };
-          })
-        : [];
-      const ordered = orderHistory(nodes, [...(currentHead ? [currentHead] : []), ...tips]);
+      const ordered = topology ? topology.split(/\r?\n/) : [];
       if (query.search && !matchingIds) {
         const matches = tips.length
           ? (
@@ -1537,9 +1538,19 @@ export class GitService implements GitServiceContract {
         matchingIds = matches ? matches.split(/\r?\n/) : [];
       }
       const matches = matchingIds ? new Set(matchingIds) : undefined;
-      matchingIds = ordered
-        .filter((node) => !matches || matches.has(node.oid))
-        .map((node) => node.oid);
+      matchingIds = matches ? ordered.filter((oid) => matches.has(oid)) : ordered;
+      const headIndex = preferredHead ? matchingIds.indexOf(preferredHead) : -1;
+      if (preferredHead && headIndex > 0) {
+        // Only a descendant of HEAD in this scope can prevent it leading the walk.
+        const child = await this.run(
+          repo,
+          ['rev-list', '--ancestry-path', '--max-count=1', '--stdin', `^${preferredHead}`, '--'],
+          false,
+          undefined,
+          { input: tipInput },
+        );
+        if (!child.stdout.length) matchingIds.unshift(matchingIds.splice(headIndex, 1)[0]);
+      }
       pendingHistoryMatches.push({ key: orderKey, ids: matchingIds });
     }
     const selected = matchingIds.slice(offset, offset + limit + 1),
@@ -1623,6 +1634,7 @@ export class GitService implements GitServiceContract {
       hasMore: commits.length > limit,
       tips,
       ...(head ? { head } : {}),
+      headInScope: !!currentHead && matchingIds.includes(currentHead),
     };
   }
   async details(repo: Repository, revision: string, parent?: string): Promise<CommitDetails> {

@@ -1,3 +1,4 @@
+import { defaultFileSort, type FileSort } from '../src/protocol/file-sort';
 import {
   hasHistorySearch,
   historySearchKey,
@@ -55,7 +56,6 @@ import {
   diffKey,
   fileHistoryChanges,
   historyKey,
-  orderHistoryRefs,
   mergeChanges,
   shareSnapshot,
   shareValue,
@@ -120,6 +120,7 @@ interface HistoryView {
   filePaths?: string[];
   commits: Commit[];
   head?: Commit;
+  headInScope?: boolean;
   tips: string[];
   nextOffset: number;
   hasMore: boolean;
@@ -132,6 +133,14 @@ interface HistoryView {
   key: string;
 }
 const historyViews = new Map<string, HistoryView[]>();
+function historyHeadFirst(
+  appearance: Appearance,
+  search: string,
+  filters?: HistorySearchFilters,
+): boolean {
+  return appearance.historyDockCurrentBranch && !search && !hasHistorySearch(filters);
+}
+
 function rememberHistory(): void {
   const state = useWorkbench.getState(),
     displayed = state.displayedHistory;
@@ -158,6 +167,7 @@ function rememberHistory(): void {
     filePaths: state.historyFilePaths,
     commits: cacheable ? state.commits : [],
     head: state.historyHead,
+    headInScope: displayed.headInScope,
     tips: state.tips,
     nextOffset: state.nextOffset,
     hasMore: state.hasMore,
@@ -169,7 +179,7 @@ function rememberHistory(): void {
     scrollTop: state.historyScrollTop,
     key: cacheable
       ? (state.displayedHistoryKey ??
-        historyKey(state.snapshot, displayed.refs, displayed.fileHistory))
+        historyKey(state.snapshot, displayed.refs, displayed.fileHistory, displayed.headFirst))
       : '',
   });
   while (
@@ -212,6 +222,8 @@ interface WorkbenchState {
     search: string;
     historyFilters?: HistorySearchFilters;
     fileHistory?: FileHistoryFilter;
+    headInScope?: boolean;
+    headFirst?: boolean;
   };
   displayedHistoryKey?: string;
   historyError?: string;
@@ -255,6 +267,9 @@ interface WorkbenchState {
   singleKeyShortcuts: boolean;
   shortcutOverrides: ShortcutOverrides;
   changeListMode: 'split' | 'unified';
+  fileSort: FileSort;
+  fileSortSaving: boolean;
+  setFileSort(sort: FileSort): Promise<void>;
   settingsBaseline?: InterfaceSettings;
   beginSettings(): void;
   previewSettings(value: InterfaceSettingsUpdate): void;
@@ -399,6 +414,7 @@ function interfaceSnapshot(
     | 'singleKeyShortcuts'
     | 'shortcutOverrides'
     | 'changeListMode'
+    | 'fileSort'
     | 'treeDefaults'
   >,
 ): InterfaceSettings {
@@ -411,6 +427,7 @@ function interfaceSnapshot(
     singleKeyShortcuts: state.singleKeyShortcuts,
     shortcutOverrides: state.shortcutOverrides,
     changeListMode: state.changeListMode,
+    fileSort: state.fileSort,
     treeDefaults: state.treeDefaults,
   };
 }
@@ -451,6 +468,7 @@ function synchronizeInterfaceSettings(preferences: InterfacePreferences): void {
     row: saved.layout!.row,
     appearance: normalizeAppearance(saved.appearance),
     changeListMode: saved.changeListMode ?? 'unified',
+    fileSort: saved.fileSort ?? defaultFileSort,
     diffNavigationScope: saved.diffNavigationScope ?? 'commit',
     singleKeyShortcuts: saved.singleKeyShortcuts !== false,
     shortcutOverrides: normalizeShortcutOverrides(saved.shortcutOverrides),
@@ -683,7 +701,8 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
     historyController?.abort();
     ++historyEpoch;
     ++detailEpoch;
-    const valid = view.key === historyKey(state.snapshot, view.refs, view.fileHistory);
+    const headFirst = historyHeadFirst(state.appearance, view.search, view.historyFilters);
+    const valid = view.key === historyKey(state.snapshot, view.refs, view.fileHistory, headFirst);
     set({
       historyBackDepth: stack!.length,
       checkedRefs: view.refs.filter(
@@ -705,6 +724,8 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
             search: view.search,
             historyFilters: view.historyFilters,
             fileHistory: view.fileHistory,
+            headInScope: view.headInScope,
+            ...(headFirst ? { headFirst } : {}),
           }
         : undefined,
       displayedHistoryKey: valid ? view.key : undefined,
@@ -803,6 +824,33 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
   },
   diffNavigationScope: session.diffNavigationScope === 'file' ? 'file' : 'commit',
   changeListMode: session.changeListMode === 'split' ? 'split' : 'unified',
+  fileSort: session.fileSort ?? defaultFileSort,
+  fileSortSaving: false,
+  async setFileSort(sort) {
+    const previous = get().fileSort;
+    if (
+      get().fileSortSaving ||
+      (sort.key === previous.key && sort.direction === previous.direction)
+    )
+      return;
+    ++preferencesEpoch;
+    set({ fileSort: sort, fileSortSaving: true });
+    try {
+      const saved = interfaceSettingsSchema.parse(
+        await rpc<InterfacePreferences>('saveInterfaceSettings', undefined, { fileSort: sort }),
+      );
+      ++preferencesEpoch;
+      // Sorting is an immediate preference, even if Settings is currently open.
+      const baseline = get().settingsBaseline;
+      if (baseline) set({ settingsBaseline: { ...baseline, fileSort: saved.fileSort ?? sort } });
+      synchronizeInterfaceSettings(saved);
+    } catch (error) {
+      set({ fileSort: previous });
+      throw error;
+    } finally {
+      set({ fileSortSaving: false });
+    }
+  },
   singleKeyShortcuts: session.singleKeyShortcuts !== false,
   shortcutOverrides: normalizeShortcutOverrides(session.shortcutOverrides),
   operationSettings: {
@@ -1304,14 +1352,17 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
     }
   },
   async loadHistory(append = false) {
-    const { repoId, search, historyFilters, nextOffset, historyLoading, checkedRefs, fileHistory } =
-      get();
+    const state = get(),
+      { repoId, search, historyFilters, nextOffset, historyLoading, checkedRefs, fileHistory } =
+        state;
     if (!repoId || (append && historyLoading)) return;
-    const displayed = get().displayedHistory;
+    const displayed = state.displayedHistory;
+    const headFirst = historyHeadFirst(state.appearance, search, historyFilters);
     if (
       append &&
-      (get().historyError ||
+      (state.historyError ||
         !displayed ||
+        !!displayed.headFirst !== headFirst ||
         displayed.search !== search ||
         historySearchKey(displayed.historyFilters) !== historySearchKey(historyFilters) ||
         fileHistoryKey(displayed.fileHistory) !== fileHistoryKey(fileHistory) ||
@@ -1322,19 +1373,20 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
     const epoch = ++historyEpoch,
       repoEpoch = repositoryEpoch;
     set({ historyLoading: true, historyError: undefined });
-    const sourceKey = get().snapshot
-      ? historyKey(get().snapshot!, checkedRefs ?? [], fileHistory)
+    const sourceKey = state.snapshot
+      ? historyKey(state.snapshot, checkedRefs ?? [], fileHistory, headFirst)
       : undefined;
     historyController?.abort();
     const controller = (historyController = new AbortController());
     try {
       const query: HistoryQuery = {
         offset: append ? nextOffset : 0,
-        tips: append ? get().tips : orderHistoryRefs(get().snapshot, checkedRefs ?? []),
+        tips: append ? state.tips : [...(checkedRefs ?? [])].sort(),
         ...(search ? { search } : {}),
         ...(hasHistorySearch(historyFilters) ? { filters: historyFilters } : {}),
         ...(fileHistory ? { file: fileHistory } : {}),
-        ...(get().snapshot?.head ? { head: get().snapshot!.head } : {}),
+        ...(state.snapshot?.head ? { head: state.snapshot.head } : {}),
+        ...(headFirst ? { headFirst } : {}),
       };
       const page = await rpc<HistoryPage>('history', repoId, query, { signal: controller.signal });
       if (epoch !== historyEpoch || repoEpoch !== repositoryEpoch) return;
@@ -1349,7 +1401,14 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
         tips: page.tips,
         nextOffset: page.nextOffset,
         hasMore: page.hasMore,
-        displayedHistory: { refs: [...(checkedRefs ?? [])], search, historyFilters, fileHistory },
+        displayedHistory: {
+          refs: [...(checkedRefs ?? [])],
+          search,
+          historyFilters,
+          fileHistory,
+          headInScope: page.headInScope,
+          ...(headFirst ? { headFirst } : {}),
+        },
         displayedHistoryKey: sourceKey,
       });
       const stashSelected =
@@ -2395,6 +2454,7 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
         singleKeyShortcuts: state.singleKeyShortcuts,
         shortcutOverrides: state.shortcutOverrides,
         changeListMode: state.changeListMode,
+        fileSort: state.fileSort,
       },
     });
   },
@@ -2410,6 +2470,7 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
         value.shortcutOverrides ?? state.shortcutOverrides,
       ),
       changeListMode: value.changeListMode ?? state.changeListMode,
+      fileSort: value.fileSort ?? state.fileSort,
       treeDefaults: value.treeDefaults ?? state.treeDefaults,
       layout: layout({
         ...state.layout,
@@ -2461,6 +2522,7 @@ export function workbenchSession(state: WorkbenchState): SessionState {
   return {
     version: 2,
     changeListMode: baseline?.changeListMode ?? state.changeListMode,
+    fileSort: baseline?.fileSort ?? state.fileSort,
     diffNavigationScope: baseline?.diffNavigationScope ?? state.diffNavigationScope,
     singleKeyShortcuts: baseline?.singleKeyShortcuts ?? state.singleKeyShortcuts,
     shortcutOverrides: baseline?.shortcutOverrides ?? state.shortcutOverrides,
@@ -2498,6 +2560,7 @@ useWorkbench.subscribe((state) => {
     state.singleKeyShortcuts,
     state.shortcutOverrides,
     state.changeListMode,
+    state.fileSort,
     state.settingsBaseline,
   ];
   if (selection.every((value, index) => Object.is(value, persistedSelection[index]))) return;
@@ -2511,6 +2574,15 @@ useWorkbench.subscribe((state) => {
         ),
       ),
   );
+});
+useWorkbench.subscribe((state, previous) => {
+  if (
+    state.repoId &&
+    state.snapshot &&
+    historyHeadFirst(state.appearance, state.search, state.historyFilters) !==
+      historyHeadFirst(previous.appearance, state.search, state.historyFilters)
+  )
+    void state.loadHistory();
 });
 let changedTimer: ReturnType<typeof setTimeout>;
 let pendingChange: { repoId: string; changes?: RepositoryChanges; snapshot?: Snapshot } | undefined;

@@ -2,7 +2,7 @@
   "name": "alwaygit",
   "displayName": "%manifest.displayName%",
   "description": "%manifest.description%",
-  "version": "1.9.0",
+  "version": "1.11.0",
   "publisher": "alwaygit-dev",
   "icon": "media/alwaygit.png",
   "repository": {
@@ -305,6 +305,32 @@
                 "split",
                 "unified"
               ]
+            },
+            "fileSort": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "key",
+                "direction"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "enum": [
+                    "name",
+                    "path",
+                    "extension",
+                    "status"
+                  ]
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ]
+                }
+              }
             },
             "diffNavigationScope": {
               "type": "string",

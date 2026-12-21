@@ -12,14 +12,14 @@ export type HistoryItem =
   | { kind: 'commit'; key: string; oid: string; parents: string[]; commit: Commit };
 
 /**
- * Insert the mutable Working Tree immediately before a visible current HEAD.
- * When filters omit HEAD, keep only a standalone Working Tree node instead of
- * reintroducing a commit the user explicitly filtered out.
+ * Dock the Working Tree at the top, or place it immediately before a visible
+ * HEAD in the ordinary layout. An out-of-scope HEAD leaves it standalone.
  */
 export function buildHistoryItems(
   commits: readonly Commit[],
   head?: Commit,
   showWorking = true,
+  { headInScope = false, docked = false } = {},
 ): HistoryItem[] {
   const commitItems: HistoryItem[] = commits.map((commit) => ({
     kind: 'commit',
@@ -30,15 +30,13 @@ export function buildHistoryItems(
   }));
   if (!showWorking) return commitItems;
   const headIndex = head ? commits.findIndex((commit) => commit.oid === head.oid) : -1;
+  if (!docked && headIndex === -1 && headInScope) return commitItems;
   const working: HistoryItem = {
     kind: 'working',
     key: WORKING_TREE_OID,
     oid: WORKING_TREE_OID,
-    parents: headIndex >= 0 && head ? [head.oid] : [],
+    parents: head && (headIndex >= 0 || (docked && headInScope)) ? [head.oid] : [],
   };
-  if (headIndex >= 0) {
-    commitItems.splice(headIndex, 0, working);
-    return commitItems;
-  }
-  return [working, ...commitItems];
+  commitItems.splice(!docked && headIndex >= 0 ? headIndex : 0, 0, working);
+  return commitItems;
 }
